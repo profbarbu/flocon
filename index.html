@@ -1,0 +1,2326 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Générateur de flocon</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class'
+        };
+    </script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/exporters/STLExporter.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/clipper-lib@6.4.2/clipper.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/opentype.js@1.3.4/dist/opentype.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Montserrat:wght@400;500;600;700;800&family=Open+Sans:wght@700;800&family=Oswald:wght@600;700&family=Pacifico&family=Playfair+Display:wght@700&family=Roboto+Mono:wght@600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #0d9488;
+            --accent-hover: #0f766e;
+        }
+        body {
+            font-family: 'Montserrat', sans-serif;
+            margin: 0;
+            overflow: hidden;
+        }
+        .font-mono {
+            font-family: 'Roboto Mono', monospace;
+        }
+        /* Arrière-plan atmosphérique macOS Liquid Glass */
+        .macos-wallpaper {
+            background-color: #eef2f9;
+        }
+        body:not(.theme-light) .macos-wallpaper,
+        body:not(.theme-light) {
+            background-color: #070b14;
+        }
+        body.theme-light {
+            background-color: #eef2f9;
+        }
+
+        /* Vagues floues animées en arrière-plan */
+        @keyframes waveFloat1 {
+            0%, 100% { transform: translate3d(-12%, -8%, 0) rotate(0deg) scale(1); }
+            33% { transform: translate3d(24%, 14%, 0) rotate(22deg) scale(1.18); }
+            66% { transform: translate3d(6%, 26%, 0) rotate(-14deg) scale(0.94); }
+        }
+        @keyframes waveFloat2 {
+            0%, 100% { transform: translate3d(10%, 8%, 0) rotate(0deg) scale(1.08); }
+            33% { transform: translate3d(-26%, -12%, 0) rotate(-25deg) scale(0.92); }
+            66% { transform: translate3d(-10%, 22%, 0) rotate(18deg) scale(1.15); }
+        }
+        @keyframes waveFloat3 {
+            0%, 100% { transform: translate3d(-10%, 10%, 0) rotate(-8deg) scale(1); }
+            50% { transform: translate3d(22%, -24%, 0) rotate(24deg) scale(1.2); }
+        }
+        .bg-wave-layer {
+            position: fixed;
+            inset: 0;
+            overflow: hidden;
+            pointer-events: none;
+            z-index: 0;
+        }
+        .bg-wave {
+            position: absolute;
+            border-radius: 42% 58% 63% 37% / 45% 38% 62% 55%;
+            filter: blur(55px);
+            will-change: transform;
+        }
+        .bg-wave-1 {
+            top: -12%;
+            left: -8%;
+            width: 56vw;
+            height: 56vw;
+            min-width: 380px;
+            min-height: 380px;
+            background: linear-gradient(135deg, rgba(14, 165, 233, 0.46), rgba(20, 184, 166, 0.42));
+            animation: waveFloat1 11s ease-in-out infinite;
+        }
+        .bg-wave-2 {
+            top: 12%;
+            right: -10%;
+            width: 60vw;
+            height: 52vw;
+            min-width: 400px;
+            min-height: 360px;
+            background: linear-gradient(225deg, rgba(147, 51, 234, 0.44), rgba(37, 99, 235, 0.44));
+            animation: waveFloat2 13s ease-in-out infinite;
+        }
+        .bg-wave-3 {
+            bottom: -16%;
+            left: 12%;
+            width: 64vw;
+            height: 48vw;
+            min-width: 420px;
+            min-height: 340px;
+            background: linear-gradient(45deg, rgba(13, 148, 136, 0.44), rgba(79, 70, 229, 0.42));
+            animation: waveFloat3 15s ease-in-out infinite;
+        }
+        body.theme-light .bg-wave-1 {
+            background: linear-gradient(135deg, rgba(14, 165, 233, 0.58), rgba(20, 184, 166, 0.52));
+        }
+        body.theme-light .bg-wave-2 {
+            background: linear-gradient(225deg, rgba(168, 85, 247, 0.48), rgba(59, 130, 246, 0.54));
+        }
+        body.theme-light .bg-wave-3 {
+            background: linear-gradient(45deg, rgba(16, 185, 129, 0.52), rgba(99, 102, 241, 0.48));
+        }
+
+        /* Surfaces Liquid Glass Givrées */
+        .liquid-glass {
+            background: linear-gradient(145deg, rgba(30, 41, 59, 0.56) 0%, rgba(15, 23, 42, 0.38) 100%);
+            backdrop-filter: blur(38px) saturate(205%) contrast(108%);
+            -webkit-backdrop-filter: blur(38px) saturate(205%) contrast(108%);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            box-shadow:
+                0 20px 44px -8px rgba(0, 0, 0, 0.55),
+                inset 0 1.5px 1px 0 rgba(255, 255, 255, 0.28),
+                inset 0 -1px 1px 0 rgba(255, 255, 255, 0.08);
+        }
+        body.theme-light .liquid-glass {
+            background: linear-gradient(145deg, rgba(255, 255, 255, 0.65) 0%, rgba(255, 255, 255, 0.36) 100%);
+            backdrop-filter: blur(36px) saturate(210%) contrast(106%);
+            -webkit-backdrop-filter: blur(36px) saturate(210%) contrast(106%);
+            border: 1px solid rgba(255, 255, 255, 0.85);
+            box-shadow:
+                0 16px 40px -8px rgba(15, 23, 42, 0.12),
+                inset 0 1.5px 1px 0 rgba(255, 255, 255, 0.95),
+                inset 0 -1px 1px 0 rgba(255, 255, 255, 0.4);
+        }
+
+        .liquid-glass-subtle {
+            background: linear-gradient(160deg, rgba(51, 65, 85, 0.44) 0%, rgba(15, 23, 42, 0.30) 100%);
+            backdrop-filter: blur(28px) saturate(195%);
+            -webkit-backdrop-filter: blur(28px) saturate(195%);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            box-shadow:
+                0 8px 24px -4px rgba(0, 0, 0, 0.35),
+                inset 0 1px 0 0 rgba(255, 255, 255, 0.20);
+        }
+        body.theme-light .liquid-glass-subtle {
+            background: linear-gradient(160deg, rgba(255, 255, 255, 0.56) 0%, rgba(255, 255, 255, 0.28) 100%);
+            backdrop-filter: blur(28px) saturate(195%);
+            -webkit-backdrop-filter: blur(28px) saturate(195%);
+            border: 1px solid rgba(255, 255, 255, 0.72);
+            box-shadow:
+                0 6px 20px -4px rgba(15, 23, 42, 0.06),
+                inset 0 1px 0 0 rgba(255, 255, 255, 0.9);
+        }
+
+        .liquid-pill {
+            background: linear-gradient(180deg, rgba(51, 65, 85, 0.62) 0%, rgba(30, 41, 59, 0.42) 100%);
+            backdrop-filter: blur(22px) saturate(190%);
+            -webkit-backdrop-filter: blur(22px) saturate(190%);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            box-shadow:
+                0 6px 16px rgba(0, 0, 0, 0.32),
+                inset 0 1px 0 rgba(255, 255, 255, 0.24);
+        }
+        body.theme-light .liquid-pill {
+            background: linear-gradient(180deg, rgba(255, 255, 255, 0.76) 0%, rgba(255, 255, 255, 0.48) 100%);
+            backdrop-filter: blur(22px) saturate(190%);
+            -webkit-backdrop-filter: blur(22px) saturate(190%);
+            border: 1px solid rgba(255, 255, 255, 0.85);
+            box-shadow:
+                0 4px 12px rgba(15, 23, 42, 0.07),
+                inset 0 1px 0 rgba(255, 255, 255, 0.95);
+        }
+
+        .liquid-input {
+            background-color: rgba(15, 23, 42, 0.55);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            color: #f8fafc;
+        }
+        body.theme-light .liquid-input {
+            background-color: rgba(255, 255, 255, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.85);
+            color: #0f172a;
+        }
+
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(100, 116, 139, 0.6); }
+
+        input[type="range"] {
+            accent-color: #14b8a6;
+            cursor: pointer;
+        }
+        .accordion-content { display: none; }
+        .accordion-content.open { display: block; }
+        .accordion-arrow { transition: transform 0.2s ease; }
+        .accordion-arrow.open { transform: rotate(180deg); }
+    </style>
+</head>
+<body class="macos-wallpaper text-slate-900 dark:text-slate-50 flex flex-col md:flex-row h-screen w-screen overflow-hidden select-none p-2.5 sm:p-3.5 gap-3 transition-colors duration-300 relative">
+
+    <!-- Arrière-plan de vagues floues animées -->
+    <div class="bg-wave-layer" aria-hidden="true">
+        <div class="bg-wave bg-wave-1"></div>
+        <div class="bg-wave bg-wave-2"></div>
+        <div class="bg-wave bg-wave-3"></div>
+    </div>
+
+    <!-- PANNEAU LATÉRAL DE CONTRÔLE (Liquid Glass) -->
+    <aside class="relative z-10 w-full md:w-[400px] lg:w-[430px] h-[54vh] md:h-full liquid-glass rounded-3xl flex flex-col overflow-hidden shrink-0">
+        
+        <!-- En-tête -->
+        <div class="p-4 border-b border-slate-400/20 flex flex-col gap-3 shrink-0">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 aspect-square shrink-0 rounded-xl bg-gradient-to-br from-sky-400 via-teal-400 to-emerald-500 flex items-center justify-center text-white shadow-lg shadow-teal-500/25 ring-1 ring-white/60">
+                    <svg class="w-5 h-5 drop-shadow" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93L4.93 19.07M12 6l-2-2m2 2l2-2M12 18l-2 2m2-2l2 2M6 12l-2-2m2 2l-2 2M18 12l-2-2m-2 2l2 2"/>
+                    </svg>
+                </div>
+                <div class="min-w-0">
+                    <h1 class="font-bold text-base leading-tight tracking-tight text-slate-900 dark:text-white">Générateur de flocon</h1>
+                    <p class="text-xs text-slate-600 dark:text-slate-300/80">Ornements de sapin 3D</p>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <button id="btn-help" type="button" class="liquid-pill px-3 py-1.5 rounded-full hover:bg-white/80 dark:hover:bg-slate-700/70 text-slate-700 dark:text-slate-100 transition flex items-center justify-center gap-1.5 text-xs font-semibold" title="Guide d'utilisation">
+                    <svg class="w-4 h-4 text-sky-600 dark:text-sky-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="10"/>
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3"/>
+                        <line x1="12" y1="17" x2="12.01" y2="17"/>
+                    </svg>
+                    <span>Aide</span>
+                </button>
+                <button id="btn-prefs" type="button" class="liquid-pill px-3 py-1.5 rounded-full hover:bg-white/80 dark:hover:bg-slate-700/70 text-slate-700 dark:text-slate-100 transition flex items-center justify-center gap-1.5 text-xs font-semibold" title="Préférences">
+                    <svg class="w-4 h-4 text-teal-600 dark:text-teal-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                    </svg>
+                    <span>Préférences</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Contenu défilant des paramètres -->
+        <div class="flex-1 overflow-y-auto p-3.5 space-y-2.5">
+
+            <!-- 1. MODÈLE & STRUCTURE PRINCIPALE DU FLOCON -->
+            <div class="liquid-glass-subtle rounded-2xl overflow-hidden">
+                <button type="button" class="accordion-trigger w-full p-3.5 flex items-center justify-between text-left font-semibold text-sm text-slate-900 dark:text-white hover:bg-white/30 dark:hover:bg-white/5 transition" data-target="sec-structure">
+                    <span>1. Structure principale</span>
+                    <svg class="accordion-arrow w-4 h-4 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+                    </svg>
+                </button>
+                <div id="sec-structure" class="accordion-content px-3.5 pb-4 pt-2 space-y-3 border-t border-slate-400/20">
+                    <!-- Modèles rapides de flocons -->
+                    <div>
+                        <label class="block text-xs text-slate-600 dark:text-slate-300 mb-1.5">Styles prédéfinis</label>
+                        <div class="grid grid-cols-3 gap-1.5 text-xs font-medium">
+                            <button type="button" data-preset="classic" class="preset-btn py-2 px-2 rounded-xl bg-teal-500/20 border border-teal-400 text-teal-700 dark:text-teal-300 font-semibold transition">Classique (6)</button>
+                            <button type="button" data-preset="star" class="preset-btn py-2 px-2 rounded-xl bg-white/40 dark:bg-slate-950/35 border border-white/50 dark:border-white/10 hover:border-teal-400 text-slate-700 dark:text-slate-200 transition">Étoilé (8)</button>
+                            <button type="button" data-preset="delicate" class="preset-btn py-2 px-2 rounded-xl bg-white/40 dark:bg-slate-950/35 border border-white/50 dark:border-white/10 hover:border-teal-400 text-slate-700 dark:text-slate-200 transition">Cristal (12)</button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-slate-600 dark:text-slate-300 font-medium">Nombre de branches principales</span>
+                            <span id="val-arms" class="font-mono font-bold text-teal-700 dark:text-teal-300">6 branches</span>
+                        </div>
+                        <input id="inp-arms" type="range" min="4" max="12" step="1" value="6" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-slate-600 dark:text-slate-300">Diamètre total du flocon</span>
+                            <span id="val-diameter" class="font-mono font-bold text-teal-700 dark:text-teal-300">90.0 mm</span>
+                        </div>
+                        <input id="inp-diameter" type="range" min="45" max="180" step="1" value="90" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-slate-600 dark:text-slate-300">Largeur des branches principales</span>
+                            <span id="val-arm-width" class="font-mono font-bold text-teal-700 dark:text-teal-300">3.6 mm</span>
+                        </div>
+                        <input id="inp-arm-width" type="range" min="2.0" max="8.0" step="0.2" value="3.6" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-slate-600 dark:text-slate-300">Noyau central</span>
+                            <span id="val-hub-radius" class="font-mono font-bold text-teal-700 dark:text-teal-300">8.5 mm</span>
+                        </div>
+                        <input id="inp-hub-radius" type="range" min="3.0" max="22.0" step="0.5" value="8.5" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs text-slate-600 dark:text-slate-300 mb-1.5">Extrémité des branches</label>
+                        <div class="grid grid-cols-4 gap-1 p-1 rounded-full bg-slate-900/5 dark:bg-white/5 border border-white/50 dark:border-white/10 text-xs font-semibold">
+                            <button type="button" data-tip="round" class="tip-btn py-1.5 rounded-full bg-gradient-to-b from-sky-400 to-teal-500 text-slate-950 shadow-sm transition">Arrondi</button>
+                            <button type="button" data-tip="square" class="tip-btn py-1.5 rounded-full text-slate-700 dark:text-slate-200 transition">Carré</button>
+                            <button type="button" data-tip="pointed" class="tip-btn py-1.5 rounded-full text-slate-700 dark:text-slate-200 transition">Pointe</button>
+                            <button type="button" data-tip="diamond" class="tip-btn py-1.5 rounded-full text-slate-700 dark:text-slate-200 transition">Losange</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. OUTIL DE BRANCHES SECONDAIRES (SYMMÉTRIE AUTOMATIQUE) -->
+            <div class="liquid-glass-subtle rounded-2xl overflow-hidden">
+                <button type="button" class="accordion-trigger w-full p-3.5 flex items-center justify-between text-left font-semibold text-sm text-slate-900 dark:text-white hover:bg-white/30 dark:hover:bg-white/5 transition" data-target="sec-branches">
+                    <span>2. Branches secondaires</span>
+                    <svg class="accordion-arrow w-4 h-4 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+                    </svg>
+                </button>
+                <div id="sec-branches" class="accordion-content px-3.5 pb-4 pt-2 space-y-3 border-t border-slate-400/20">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] text-slate-600 dark:text-slate-300 leading-tight">
+                            Cliquez sur la branche maître pour ajouter une paire symétrique, ou glissez les poignées :
+                        </span>
+                        <button id="btn-add-subbranch" type="button" class="shrink-0 px-3 py-1.5 rounded-full bg-gradient-to-b from-sky-400 to-teal-500 hover:from-sky-300 hover:to-teal-400 text-slate-950 font-bold text-xs shadow-sm ring-1 ring-white/50 transition flex items-center gap-1">
+                            <span>+ Ajouter</span>
+                        </button>
+                    </div>
+
+                    <!-- Canevas interactif de la branche maître -->
+                    <div class="p-2.5 rounded-2xl bg-white/40 dark:bg-slate-950/40 border border-white/50 dark:border-white/10 space-y-2">
+                        <div id="branch-interactive-editor" class="w-full flex justify-center"></div>
+                        <div class="flex items-center justify-between text-[10px] text-slate-600 dark:text-slate-300 px-1">
+                            <span>● Base : déplacer sur l'axe</span>
+                            <span>◆ Pointe : angle & longueur</span>
+                        </div>
+                    </div>
+
+                    <!-- Liste et réglages fins de la paire sélectionnée -->
+                    <div id="selected-branch-panel" class="p-3 rounded-2xl bg-white/45 dark:bg-slate-950/35 border border-white/50 dark:border-white/10 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <span id="lbl-selected-branch" class="text-xs font-bold text-teal-700 dark:text-teal-300">Paire #1 sélectionnée</span>
+                            <button id="btn-delete-subbranch" type="button" class="text-[11px] px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-600 dark:text-rose-300 hover:bg-rose-500/30 font-semibold transition">
+                                Supprimer
+                            </button>
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-slate-600 dark:text-slate-300">Position le long de la branche</span>
+                                <span id="val-sub-pos" class="font-mono font-bold text-teal-700 dark:text-teal-300">42%</span>
+                            </div>
+                            <input id="inp-sub-pos" type="range" min="15" max="88" step="1" value="42" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-slate-600 dark:text-slate-300">Longueur des ramifications</span>
+                                <span id="val-sub-len" class="font-mono font-bold text-teal-700 dark:text-teal-300">15.0 mm</span>
+                            </div>
+                            <input id="inp-sub-len" type="range" min="4" max="38" step="0.5" value="15" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-slate-600 dark:text-slate-300">Angle d'ouverture</span>
+                                <span id="val-sub-angle" class="font-mono font-bold text-teal-700 dark:text-teal-300">50°</span>
+                            </div>
+                            <input id="inp-sub-angle" type="range" min="20" max="80" step="1" value="50" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-slate-600 dark:text-slate-300">Épaisseur secondaire</span>
+                                <span id="val-sub-thick" class="font-mono font-bold text-teal-700 dark:text-teal-300">2.8 mm</span>
+                            </div>
+                            <input id="inp-sub-thick" type="range" min="1.6" max="6.0" step="0.2" value="2.8" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                        </div>
+                    </div>
+
+                    <div class="flex justify-between items-center pt-0.5">
+                        <span id="lbl-branch-count" class="text-[11px] font-medium text-slate-600 dark:text-slate-300">2 paires actives (24 rameaux au total)</span>
+                        <button id="btn-clear-subbranches" type="button" class="text-[11px] text-slate-600 dark:text-slate-300 hover:text-teal-600 dark:hover:text-teal-300 underline transition">Tout effacer</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. ANNEAU DE SUSPENSION (POUR CROCHET DE SAPIN) -->
+            <div class="liquid-glass-subtle rounded-2xl overflow-hidden">
+                <button type="button" class="accordion-trigger w-full p-3.5 flex items-center justify-between text-left font-semibold text-sm text-slate-900 dark:text-white hover:bg-white/30 dark:hover:bg-white/5 transition" data-target="sec-loop">
+                    <span>3. Anneau d'accrochage</span>
+                    <svg class="accordion-arrow w-4 h-4 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+                    </svg>
+                </button>
+                <div id="sec-loop" class="accordion-content px-3.5 pb-4 pt-2 space-y-3 border-t border-slate-400/20">
+                    <label class="flex items-center justify-between p-3 rounded-2xl bg-white/40 dark:bg-slate-950/35 border border-white/50 dark:border-white/10 cursor-pointer">
+                        <div>
+                            <div class="text-xs font-semibold text-slate-900 dark:text-white">Ajouter un anneau supérieur</div>
+                            <div class="text-[10px] text-slate-600 dark:text-slate-300">Œillet intégré au sommet pour passer un crochet ou ruban</div>
+                        </div>
+                        <input id="chk-loop-enabled" type="checkbox" checked class="w-4 h-4 rounded accent-teal-500">
+                    </label>
+
+                    <div id="loop-controls" class="space-y-3">
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-slate-600 dark:text-slate-300">Diamètre du trou (crochet)</span>
+                                <span id="val-loop-hole" class="font-mono font-bold text-teal-700 dark:text-teal-300">3.8 mm</span>
+                            </div>
+                            <input id="inp-loop-hole" type="range" min="2.0" max="8.0" step="0.2" value="3.8" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-slate-600 dark:text-slate-300">Épaisseur de l'anneau</span>
+                                <span id="val-loop-wall" class="font-mono font-bold text-teal-700 dark:text-teal-300">2.2 mm</span>
+                            </div>
+                            <input id="inp-loop-wall" type="range" min="1.4" max="4.5" step="0.2" value="2.2" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-slate-600 dark:text-slate-300">Chevauchement de soudure</span>
+                                <span id="val-loop-overlap" class="font-mono font-bold text-teal-700 dark:text-teal-300">1.5 mm</span>
+                            </div>
+                            <input id="inp-loop-overlap" type="range" min="0.5" max="4.0" step="0.2" value="1.5" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4. SURFACE CENTRALE & TEXTE PERSONNALISÉ -->
+            <div class="liquid-glass-subtle rounded-2xl overflow-hidden">
+                <button type="button" class="accordion-trigger w-full p-3.5 flex items-center justify-between text-left font-semibold text-sm text-slate-900 dark:text-white hover:bg-white/30 dark:hover:bg-white/5 transition" data-target="sec-center-text">
+                    <span>4. Centre & Texte personnalisé</span>
+                    <svg class="accordion-arrow w-4 h-4 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+                    </svg>
+                </button>
+                <div id="sec-center-text" class="accordion-content px-3.5 pb-4 pt-2 space-y-3 border-t border-slate-400/20">
+                    <label class="flex items-center justify-between p-3 rounded-2xl bg-white/40 dark:bg-slate-950/35 border border-white/50 dark:border-white/10 cursor-pointer">
+                        <div>
+                            <div class="text-xs font-semibold text-slate-900 dark:text-white">Surface centrale (médaillon)</div>
+                            <div class="text-[10px] text-slate-600 dark:text-slate-300">Ajoute un disque plein au centre pour graver un message</div>
+                        </div>
+                        <input id="chk-center-plate" type="checkbox" class="w-4 h-4 rounded accent-teal-500">
+                    </label>
+
+                    <div id="center-plate-controls" class="hidden space-y-3">
+                        <div>
+                            <label class="block text-xs text-slate-600 dark:text-slate-300 mb-1.5">Forme du médaillon</label>
+                            <div class="grid grid-cols-4 gap-1 p-1 rounded-full bg-slate-900/5 dark:bg-white/5 border border-white/50 dark:border-white/10 text-xs font-semibold">
+                                <button type="button" data-plate-shape="circle" class="plate-shape-btn py-1.5 rounded-full bg-gradient-to-b from-sky-400 to-teal-500 text-slate-950 shadow-sm transition">Cercle</button>
+                                <button type="button" data-plate-shape="hexagon" class="plate-shape-btn py-1.5 rounded-full text-slate-700 dark:text-slate-200 transition">Hexa</button>
+                                <button type="button" data-plate-shape="star" class="plate-shape-btn py-1.5 rounded-full text-slate-700 dark:text-slate-200 transition">Étoile</button>
+                                <button type="button" data-plate-shape="heart" class="plate-shape-btn py-1.5 rounded-full text-slate-700 dark:text-slate-200 transition">Cœur</button>
+                            </div>
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-slate-600 dark:text-slate-300">Diamètre de la surface</span>
+                                <span id="val-plate-diam" class="font-mono font-bold text-teal-700 dark:text-teal-300">34.0 mm</span>
+                            </div>
+                            <input id="inp-plate-diam" type="range" min="16" max="80" step="1" value="34" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                        </div>
+
+                        <div class="pt-2 border-t border-slate-400/20 space-y-2.5">
+                            <label class="block text-xs font-semibold text-slate-800 dark:text-slate-100">Texte & Style de gravure</label>
+
+                            <div class="grid grid-cols-3 gap-1 p-1 rounded-full bg-slate-900/5 dark:bg-white/5 border border-white/50 dark:border-white/10 text-xs font-semibold">
+                                <button id="btn-text-engrave" type="button" class="py-1.5 rounded-full bg-gradient-to-b from-sky-400 to-teal-500 text-slate-950 shadow-sm transition">Gravure</button>
+                                <button id="btn-text-outline" type="button" class="py-1.5 rounded-full transition text-slate-700 dark:text-slate-200">Contour</button>
+                                <button id="btn-text-emboss" type="button" class="py-1.5 rounded-full transition text-slate-700 dark:text-slate-200">Relief</button>
+                            </div>
+
+                            <input id="inp-center-text" type="text" value="Noël 2026" placeholder="Ex: Noël 2026..." class="w-full p-2 rounded-xl liquid-input text-xs font-semibold focus:outline-none focus:border-teal-500">
+
+                            <select id="inp-center-font" class="w-full p-2 rounded-xl liquid-input text-xs font-medium focus:outline-none focus:border-teal-500">
+                                <option value="'Pacifico', cursive" selected>Pacifico (Script festif)</option>
+                                <option value="'Playfair Display', serif">Playfair Display (Élégant)</option>
+                                <option value="'Bebas Neue', sans-serif">Bebas Neue (Majuscules)</option>
+                                <option value="'Open Sans', sans-serif">Open Sans (Moderne)</option>
+                                <option value="'Oswald', sans-serif">Oswald (Condensé)</option>
+                                <option value="'Roboto Mono', monospace">Roboto Mono (Technique)</option>
+                            </select>
+
+                            <div id="text-outline-wrap" class="hidden">
+                                <div class="flex justify-between text-xs mb-1">
+                                    <span class="text-slate-600 dark:text-slate-300">Épaisseur du contour</span>
+                                    <span id="val-text-outline" class="font-mono font-bold text-teal-700 dark:text-teal-300">0.4 mm</span>
+                                </div>
+                                <input id="inp-text-outline" type="range" min="0.2" max="2.5" step="0.1" value="0.4" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                            </div>
+
+                            <div>
+                                <div class="flex justify-between text-xs mb-1">
+                                    <span class="text-slate-600 dark:text-slate-300">Taille du texte</span>
+                                    <span id="val-text-size" class="font-mono font-bold text-teal-700 dark:text-teal-300">72%</span>
+                                </div>
+                                <input id="inp-text-size" type="range" min="25" max="92" step="1" value="72" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                            </div>
+
+                            <div>
+                                <div class="flex justify-between text-xs mb-1">
+                                    <span class="text-slate-600 dark:text-slate-300">Profondeur / Hauteur Z</span>
+                                    <span id="val-text-depth" class="font-mono font-bold text-teal-700 dark:text-teal-300">0.8 mm</span>
+                                </div>
+                                <input id="inp-text-depth" type="range" min="0.2" max="2.4" step="0.1" value="0.8" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                            </div>
+
+                            <div>
+                                <div class="flex justify-between text-xs mb-1">
+                                    <span class="text-slate-600 dark:text-slate-300">Rotation du texte</span>
+                                    <span id="val-text-rot" class="font-mono font-bold text-teal-700 dark:text-teal-300">0°</span>
+                                </div>
+                                <input id="inp-text-rot" type="range" min="-180" max="180" step="5" value="0" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 5. ÉPAISSEUR 3D, CHANFREIN & FINITION -->
+            <div class="liquid-glass-subtle rounded-2xl overflow-hidden">
+                <button type="button" class="accordion-trigger w-full p-3.5 flex items-center justify-between text-left font-semibold text-sm text-slate-900 dark:text-white hover:bg-white/30 dark:hover:bg-white/5 transition" data-target="sec-3d">
+                    <span>5. Épaisseur 3D & Finition</span>
+                    <svg class="accordion-arrow w-4 h-4 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+                    </svg>
+                </button>
+                <div id="sec-3d" class="accordion-content px-3.5 pb-4 pt-2 space-y-3 border-t border-slate-400/20">
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-slate-600 dark:text-slate-300">Épaisseur de la décoration (Z)</span>
+                            <span id="val-thickness" class="font-mono font-bold text-teal-700 dark:text-teal-300">3.2 mm</span>
+                        </div>
+                        <input id="inp-thickness" type="range" min="1.4" max="8.0" step="0.2" value="3.2" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-slate-600 dark:text-slate-300">Biseau / Chanfrein des arêtes</span>
+                            <span id="val-bevel" class="font-mono font-bold text-teal-700 dark:text-teal-300">0.4 mm</span>
+                        </div>
+                        <input id="inp-bevel" type="range" min="0" max="1.2" step="0.1" value="0.4" class="w-full h-1.5 rounded-lg bg-slate-300/60 dark:bg-slate-700/70">
+                    </div>
+
+                    <div class="flex items-center justify-between pt-1">
+                        <span class="text-xs text-slate-600 dark:text-slate-300">Couleur d'aperçu du filament</span>
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" data-color="#f8fafc" class="color-swatch w-5 h-5 rounded-full bg-slate-50 border border-slate-400/60 shadow-sm" title="Blanc Neige"></button>
+                            <button type="button" data-color="#38bdf8" class="color-swatch w-5 h-5 rounded-full bg-sky-400 border border-white/60 shadow-sm" title="Bleu Glace"></button>
+                            <button type="button" data-color="#fbbf24" class="color-swatch w-5 h-5 rounded-full bg-amber-400 border border-white/60 shadow-sm" title="Or Festif"></button>
+                            <button type="button" data-color="#ef4444" class="color-swatch w-5 h-5 rounded-full bg-red-500 border border-white/60 shadow-sm" title="Rouge Noël"></button>
+                            <input id="inp-ornament-color" type="color" value="#e0f2fe" class="w-7 h-7 rounded-lg cursor-pointer border-0 bg-transparent">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 6. EXPORTATION & PARTAGE (.STL) -->
+            <div class="liquid-glass-subtle rounded-2xl overflow-hidden">
+                <button type="button" class="accordion-trigger w-full p-3.5 flex items-center justify-between text-left font-semibold text-sm text-slate-900 dark:text-white hover:bg-white/30 dark:hover:bg-white/5 transition" data-target="sec-export">
+                    <span>6. Exportation</span>
+                    <svg class="accordion-arrow w-4 h-4 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+                    </svg>
+                </button>
+                <div id="sec-export" class="accordion-content px-3.5 pb-4 pt-2.5 space-y-2 border-t border-slate-400/20">
+                    <button id="btn-export-stl" type="button" class="w-full py-2.5 px-4 rounded-full bg-gradient-to-b from-sky-400 to-teal-500 hover:from-sky-300 hover:to-teal-400 text-slate-950 font-bold text-xs shadow-md shadow-teal-500/25 ring-1 ring-white/60 transition flex items-center justify-center gap-2">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                        </svg>
+                        <span>Télécharger le flocon (.STL)</span>
+                    </button>
+                    <button id="btn-share-stl" type="button" class="w-full py-2.5 px-4 rounded-full liquid-pill hover:bg-white/85 dark:hover:bg-slate-700/75 text-slate-800 dark:text-slate-100 font-semibold text-xs transition flex items-center justify-center gap-2">
+                        <svg class="w-4 h-4 text-sky-600 dark:text-sky-300" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/>
+                        </svg>
+                        <span>Partager le fichier (.STL)</span>
+                    </button>
+                    <p class="text-[10px] text-center text-slate-600 dark:text-slate-300/80 pt-0.5">
+                        Modèle orienté à plat sur le plateau (Z = 0), prêt à trancher sans support.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- MODALE PARTAGE STL (Liquid Glass) -->
+    <div id="share-modal" class="hidden fixed inset-0 bg-slate-950/40 backdrop-blur-md z-50 flex items-center justify-center p-4">
+        <div class="liquid-glass rounded-3xl max-w-sm w-full p-6 space-y-4 text-slate-900 dark:text-white">
+            <div class="flex items-center justify-between border-b border-slate-400/20 pb-3">
+                <div>
+                    <h2 class="font-bold text-base">Partager le flocon (.STL)</h2>
+                    <p id="share-file-meta" class="text-[11px] text-slate-600 dark:text-slate-300/80">flocon_noel.stl</p>
+                </div>
+                <button id="btn-close-share" type="button" class="p-1.5 rounded-full hover:bg-white/50 dark:hover:bg-white/10 text-slate-500 dark:text-slate-400 transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+
+            <p id="share-native-hint" class="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                Votre navigateur bloque le partage direct de fichiers STL depuis cette fenêtre intégrée. Choisissez une option ci-dessous :
+            </p>
+
+            <div class="space-y-2 text-xs">
+                <button id="btn-share-retry-native" type="button" class="w-full py-2.5 px-4 rounded-2xl bg-gradient-to-b from-sky-400 to-teal-500 hover:from-sky-300 hover:to-teal-400 text-slate-950 font-bold shadow-md shadow-teal-500/20 transition flex items-center justify-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/>
+                    </svg>
+                    <span>Ouvrir le menu de partage système</span>
+                </button>
+
+                <button id="btn-share-email" type="button" class="w-full py-2.5 px-4 rounded-2xl liquid-pill hover:bg-white/80 dark:hover:bg-slate-700/75 font-semibold transition flex items-center justify-center gap-2">
+                    <svg class="w-4 h-4 text-teal-600 dark:text-teal-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
+                    </svg>
+                    <span>Envoyer par courriel</span>
+                </button>
+
+                <button id="btn-share-copy-config" type="button" class="w-full py-2.5 px-4 rounded-2xl liquid-pill hover:bg-white/80 dark:hover:bg-slate-700/75 font-semibold transition flex items-center justify-center gap-2">
+                    <svg class="w-4 h-4 text-sky-600 dark:text-sky-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/>
+                    </svg>
+                    <span>Copier le résumé des dimensions</span>
+                </button>
+
+                <button id="btn-share-download-fallback" type="button" class="w-full py-2 px-4 rounded-2xl border border-slate-400/25 hover:bg-white/30 dark:hover:bg-white/5 text-slate-600 dark:text-slate-300 font-medium transition">
+                    Enregistrer le fichier .STL sur l'appareil
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ZONE D'APERÇU 3D (Liquid Glass Frame) -->
+    <main class="relative z-10 flex-1 h-[46vh] md:h-full liquid-glass rounded-3xl overflow-hidden">
+        <div id="canvas-container" class="w-full h-full"></div>
+
+        <!-- Barre supérieure des modes de vue -->
+        <div class="absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+            <div class="flex items-center gap-1 bg-slate-900/10 dark:bg-white/10 backdrop-blur-xl p-1 rounded-full border border-white/60 dark:border-white/15 shadow-lg pointer-events-auto">
+                <button type="button" class="view-mode-btn px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm transition" data-mode="hanging">Suspendu (Sapin)</button>
+                <button type="button" class="view-mode-btn px-3.5 py-1.5 rounded-full text-xs font-medium text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white transition" data-mode="plate">Plateau 3D (À plat)</button>
+            </div>
+
+            <div class="flex items-center gap-2.5 liquid-pill px-3.5 py-1.5 rounded-full shadow-lg pointer-events-auto text-xs text-slate-800 dark:text-slate-100">
+                <label class="flex items-center gap-1.5 cursor-pointer font-semibold">
+                    <input id="chk-wireframe" type="checkbox" class="rounded accent-teal-500">
+                    <span>Filaire</span>
+                </label>
+                <span class="opacity-40">|</span>
+                <label class="flex items-center gap-1.5 cursor-pointer font-semibold">
+                    <input id="chk-turntable" type="checkbox" checked class="rounded accent-teal-500">
+                    <span>Rotation</span>
+                </label>
+            </div>
+        </div>
+
+        <!-- Barre d'état inférieure -->
+        <div class="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 text-[11px] pointer-events-none">
+            <div class="liquid-pill px-3.5 py-1.5 rounded-full flex items-center gap-2 text-slate-800 dark:text-slate-100 font-medium">
+                <span id="status-dot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                <span id="status-text">Prêt • Maillage fermé (Manifold)</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <div class="liquid-pill px-3.5 py-1.5 rounded-full flex items-center gap-3 font-semibold text-slate-800 dark:text-slate-100">
+                    <span id="est-weight" class="flex items-center gap-1 text-sky-700 dark:text-sky-300">~0.0 g</span>
+                    <span class="opacity-35">|</span>
+                    <span id="est-cost" class="flex items-center gap-1 text-emerald-700 dark:text-emerald-300">~0.00 $</span>
+                    <span class="opacity-35">|</span>
+                    <span id="est-time" class="flex items-center gap-1 text-teal-700 dark:text-teal-300">~0 min</span>
+                    <span class="opacity-35">|</span>
+                    <span id="est-dims" class="flex items-center gap-1 text-amber-700 dark:text-amber-300">90 × 98 mm</span>
+                </div>
+                <div class="liquid-pill px-3.5 py-1.5 rounded-full font-mono text-slate-700 dark:text-slate-200 hidden sm:block" id="poly-count">
+                    0 triangles
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- MODALE PRÉFÉRENCES (Liquid Glass) -->
+    <div id="prefs-modal" class="hidden fixed inset-0 bg-slate-950/35 backdrop-blur-md z-50 flex items-center justify-center p-4">
+        <div class="liquid-glass rounded-3xl max-w-sm w-full p-6 space-y-5 text-slate-900 dark:text-white">
+            <div class="flex items-center justify-between border-b border-slate-400/20 pb-3.5">
+                <h2 class="font-bold text-base">Préférences</h2>
+                <button id="btn-close-prefs" type="button" class="p-1.5 rounded-full hover:bg-white/50 dark:hover:bg-white/10 text-slate-500 dark:text-slate-400 transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="space-y-3.5 text-xs">
+                <div>
+                    <label class="block font-semibold mb-1.5 text-slate-600 dark:text-slate-300">Thème d'affichage</label>
+                    <select id="pref-theme" class="w-full p-2.5 rounded-2xl liquid-input font-medium focus:outline-none focus:border-teal-500">
+                        <option value="auto">Automatique (Système)</option>
+                        <option value="dark">Foncé</option>
+                        <option value="light">Pâle</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-semibold mb-1.5 text-slate-600 dark:text-slate-300">Unité de mesure</label>
+                    <select id="pref-unit" class="w-full p-2.5 rounded-2xl liquid-input font-medium focus:outline-none focus:border-teal-500">
+                        <option value="mm">Millimètres (MM)</option>
+                        <option value="in">Pouces (IN)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-semibold mb-1.5 text-slate-600 dark:text-slate-300">Dimensions du plateau</label>
+                    <select id="pref-plate" class="w-full p-2.5 rounded-2xl liquid-input font-medium focus:outline-none focus:border-teal-500">
+                        <option value="256">Standard (256 × 256 mm)</option>
+                        <option value="180">Compact (180 × 180 mm)</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="pt-2 flex justify-end">
+                <button id="btn-save-prefs" type="button" class="px-5 py-2.5 rounded-full bg-gradient-to-b from-sky-400 to-teal-500 hover:from-sky-300 hover:to-teal-400 text-slate-950 font-bold text-xs transition shadow-lg shadow-teal-500/25 ring-1 ring-white/60">
+                    Fermer
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODALE AIDE (Liquid Glass) -->
+    <div id="help-modal" class="hidden fixed inset-0 bg-slate-950/40 backdrop-blur-md z-50 flex items-center justify-center p-4">
+        <div class="liquid-glass rounded-3xl max-w-xl w-full max-h-[88vh] flex flex-col overflow-hidden text-slate-900 dark:text-white">
+            <div class="p-5 border-b border-slate-400/20 flex items-center justify-between shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-400 to-teal-500 flex items-center justify-center text-slate-950 font-bold shadow">?</div>
+                    <div>
+                        <h2 class="font-bold text-base leading-tight">Guide de création de flocons 3D</h2>
+                        <p class="text-[11px] text-slate-600 dark:text-slate-300/80">Comment sculpter et imprimer vos décorations de Noël</p>
+                    </div>
+                </div>
+                <button id="btn-close-help" type="button" class="p-1.5 rounded-full hover:bg-white/50 dark:hover:bg-white/10 text-slate-500 dark:text-slate-400 transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="p-5 overflow-y-auto space-y-3.5 text-xs leading-relaxed">
+                <div class="liquid-glass-subtle p-3.5 rounded-2xl space-y-1">
+                    <h3 class="font-bold text-sm text-teal-700 dark:text-teal-300">1. Branches principales & symétrie</h3>
+                    <p class="text-slate-700 dark:text-slate-200">
+                        Choisissez le nombre de branches (de 4 à 12), le diamètre total et la forme des pointes. Chaque modification est automatiquement répliquée sur toutes les branches du flocon.
+                    </p>
+                </div>
+
+                <div class="liquid-glass-subtle p-3.5 rounded-2xl space-y-1">
+                    <h3 class="font-bold text-sm text-teal-700 dark:text-teal-300">2. Outil interactif de branches secondaires</h3>
+                    <p class="text-slate-700 dark:text-slate-200">
+                        Dans le schéma 2D de la branche maître : cliquez directement sur l'axe central (ou sur <strong>+ Ajouter</strong>) pour créer une nouvelle paire de ramifications. Faites glisser les <strong>points circulaires</strong> pour déplacer leur position, et les <strong>losanges</strong> pour ajuster leur angle et leur longueur en temps réel.
+                    </p>
+                </div>
+
+                <div class="liquid-glass-subtle p-3.5 rounded-2xl space-y-1">
+                    <h3 class="font-bold text-sm text-teal-700 dark:text-teal-300">3. Anneau pour crochet de sapin</h3>
+                    <p class="text-slate-700 dark:text-slate-200">
+                        Activez l'option <strong>Ajouter un anneau supérieur</strong> pour fusionner un œillet solide au sommet de la branche supérieure. Réglez le diamètre intérieur selon la taille de votre crochet métallique ou de votre ficelle.
+                    </p>
+                </div>
+
+                <div class="liquid-glass-subtle p-3.5 rounded-2xl space-y-1">
+                    <h3 class="font-bold text-sm text-sky-700 dark:text-sky-300">4. Impression 3D sans support</h3>
+                    <p class="text-slate-700 dark:text-slate-200">
+                        Le fichier <strong>.STL</strong> exporté est automatiquement posé à plat sur le plateau (face arrière plane). Imprimez-le en PLA blanc, translucide ou pailleté avec 2 à 3 périmètres pour un rendu cristallin.
+                    </p>
+                </div>
+            </div>
+
+            <div class="p-4 border-t border-slate-400/20 flex justify-end shrink-0">
+                <button id="btn-confirm-help" type="button" class="px-5 py-2 rounded-full bg-gradient-to-b from-sky-400 to-teal-500 hover:from-sky-300 hover:to-teal-400 text-slate-950 font-bold text-xs transition shadow-lg shadow-teal-500/25 ring-1 ring-white/60">
+                    C'est parti !
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- NOTIFICATION -->
+    <div id="toast-box" class="hidden fixed bottom-14 right-4 z-50 border border-emerald-400/60 bg-emerald-950/85 backdrop-blur-xl text-emerald-100 px-4 py-2.5 rounded-2xl shadow-xl text-xs font-semibold flex items-center gap-2 transition-all">
+        <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+        </svg>
+        <span id="toast-msg">Fichier STL exporté !</span>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. ÉTAT GLOBAL DU FLOCON DE NEIGE
+        // ==========================================
+        const state = {
+            theme: 'auto',
+            unit: 'mm',
+            plateSize: 256,
+            // Structure du flocon
+            arms: 6,
+            diameter: 90,
+            armWidth: 3.6,
+            hubRadius: 8.5,
+            tipStyle: 'round', // 'round' | 'square' | 'pointed' | 'diamond'
+            // Branches secondaires symétriques (pos: 0.15..0.88, length: mm, angle: deg, thickness: mm)
+            subBranches: [
+                { id: 1, pos: 0.42, length: 16, angle: 50, thickness: 2.8 },
+                { id: 2, pos: 0.68, length: 11, angle: 46, thickness: 2.4 }
+            ],
+            selectedSubId: 1,
+            nextSubId: 3,
+            // Anneau supérieur pour crochet
+            loopEnabled: true,
+            loopHoleDiam: 3.8,
+            loopWall: 2.2,
+            loopOverlap: 1.5,
+            // Surface centrale & Texte personnalisé
+            centerPlateEnabled: false,
+            centerPlateShape: 'circle', // 'circle' | 'hexagon' | 'star' | 'heart'
+            centerPlateDiam: 34,
+            centerText: 'Noël 2026',
+            centerFont: "'Pacifico', cursive",
+            centerTextMode: 'engrave', // 'engrave' | 'outline' | 'emboss'
+            centerTextOutline: 0.4,
+            centerTextSize: 72,
+            centerTextDepth: 0.8,
+            centerTextRot: 0,
+            loadedFonts: {},
+            // Paramètres 3D
+            thickness: 3.2,
+            bevel: 0.4,
+            color: '#e0f2fe',
+            // Vue 3D
+            viewMode: 'hanging', // 'hanging' | 'plate'
+            wireframe: false,
+            turntable: true
+        };
+
+        const SNOWFLAKE_PRESETS = {
+            classic: {
+                arms: 6,
+                diameter: 90,
+                armWidth: 3.6,
+                hubRadius: 8.5,
+                tipStyle: 'round',
+                subBranches: [
+                    { id: 1, pos: 0.48, length: 13, angle: 45, thickness: 2.0 },
+                    { id: 2, pos: 0.74, length: 8, angle: 40, thickness: 1.8 }
+                ]
+            }
+        };
+
+        function formatDim(mmVal) {
+            if (state.unit === 'in') return `${(mmVal / 25.4).toFixed(3)} in`;
+            return `${mmVal.toFixed(1)} mm`;
+        }
+
+        function showToast(msg) {
+            const box = document.getElementById('toast-box');
+            document.getElementById('toast-msg').textContent = msg;
+            box.classList.remove('hidden');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => box.classList.add('hidden'), 3000);
+        }
+
+        // ==========================================
+        // 2. SCÈNE THREE.JS, ÉCLAIRAGE & THÈME
+        // ==========================================
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+
+        const camera = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, 0.5, 2500);
+        camera.position.set(0, 35, 165);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.06;
+        controls.target.set(0, 0, 0);
+
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.72);
+        scene.add(ambientLight);
+
+        const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.95);
+        dirLight1.position.set(95, 160, 140);
+        dirLight1.castShadow = true;
+        dirLight1.shadow.mapSize.width = 2048;
+        dirLight1.shadow.mapSize.height = 2048;
+        scene.add(dirLight1);
+
+        const dirLight2 = new THREE.DirectionalLight(0x7dd3fc, 0.45);
+        dirLight2.position.set(-110, -60, -100);
+        scene.add(dirLight2);
+
+        const ornamentGroup = new THREE.Group();
+        const hookVisualGroup = new THREE.Group();
+        scene.add(ornamentGroup, hookVisualGroup);
+
+        let buildPlateGrid = null;
+        function rebuildBuildPlateGrid() {
+            if (buildPlateGrid) {
+                scene.remove(buildPlateGrid);
+                if (buildPlateGrid.geometry) buildPlateGrid.geometry.dispose();
+            }
+            const size = state.plateSize || 256;
+            const isLight = document.body.classList.contains('theme-light');
+            buildPlateGrid = new THREE.GridHelper(
+                size,
+                Math.round(size / 16),
+                isLight ? 0x64748b : 0x334155,
+                isLight ? 0xcbd5e1 : 0x1e293b
+            );
+            buildPlateGrid.visible = (state.viewMode === 'plate');
+            scene.add(buildPlateGrid);
+        }
+
+        function applyTheme() {
+            const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+            const useDark = state.theme === 'dark' || (state.theme === 'auto' && prefersDark);
+            document.documentElement.classList.toggle('dark', useDark);
+            document.body.classList.toggle('theme-light', !useDark);
+            rebuildBuildPlateGrid();
+        }
+        if (window.matchMedia) {
+            window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+                if (state.theme === 'auto') applyTheme();
+            });
+        }
+
+        // ==========================================
+        // 3. MOTEUR GÉOMÉTRIQUE 2D (CLIPPER UNION)
+        // ==========================================
+        const CLIPPER_SCALE = 1000;
+
+        function toClipperPath(pts) {
+            return pts.map(p => ({
+                X: Math.round(p.x * CLIPPER_SCALE),
+                Y: Math.round(p.y * CLIPPER_SCALE)
+            }));
+        }
+
+        // Capsule 2D reliant (x1,y1) à (x2,y2) avec demi-épaisseur r
+        function createCapsulePoints(x1, y1, x2, y2, halfW, capSteps = 10) {
+            const dx = x2 - x1;
+            const dy = y2 - y1;
+            const len = Math.hypot(dx, dy);
+            const pts = [];
+            if (len < 1e-4) {
+                for (let i = 0; i < capSteps * 2; i++) {
+                    const a = (i / (capSteps * 2)) * Math.PI * 2;
+                    pts.push({ x: x1 + Math.cos(a) * halfW, y: y1 + Math.sin(a) * halfW });
+                }
+                return pts;
+            }
+            const baseAngle = Math.atan2(dy, dx);
+            // Demi-cercle autour de (x2, y2)
+            for (let i = 0; i <= capSteps; i++) {
+                const a = baseAngle - Math.PI / 2 + (i / capSteps) * Math.PI;
+                pts.push({ x: x2 + Math.cos(a) * halfW, y: y2 + Math.sin(a) * halfW });
+            }
+            // Demi-cercle autour de (x1, y1)
+            for (let i = 0; i <= capSteps; i++) {
+                const a = baseAngle + Math.PI / 2 + (i / capSteps) * Math.PI;
+                pts.push({ x: x1 + Math.cos(a) * halfW, y: y1 + Math.sin(a) * halfW });
+            }
+            return pts;
+        }
+
+        // Segment 2D rectangulaire à extrémités carrées reliant (x1,y1) à (x2,y2)
+        function createFlatBarPoints(x1, y1, x2, y2, halfW) {
+            const dx = x2 - x1;
+            const dy = y2 - y1;
+            const len = Math.hypot(dx, dy);
+            if (len < 1e-4) {
+                return [
+                    { x: x1 - halfW, y: y1 - halfW },
+                    { x: x1 + halfW, y: y1 - halfW },
+                    { x: x1 + halfW, y: y1 + halfW },
+                    { x: x1 - halfW, y: y1 + halfW }
+                ];
+            }
+            const nx = (-dy / len) * halfW;
+            const ny = (dx / len) * halfW;
+            return [
+                { x: x1 - nx, y: y1 - ny },
+                { x: x2 - nx, y: y2 - ny },
+                { x: x2 + nx, y: y2 + ny },
+                { x: x1 + nx, y: y1 + ny }
+            ];
+        }
+
+        // Polygone régulier centré en (0,0)
+        function createRegularPolygonPoints(sides, radius, rotOffset = 0) {
+            const pts = [];
+            for (let i = 0; i < sides; i++) {
+                const a = rotOffset + (i / sides) * Math.PI * 2;
+                pts.push({ x: Math.cos(a) * radius, y: Math.sin(a) * radius });
+            }
+            return pts;
+        }
+
+        // Losange / pointe ornementale au bout d'une branche
+        function createTipOrnamentPoints(cx, cy, angleRad, halfW, style) {
+            const cosA = Math.cos(angleRad);
+            const sinA = Math.sin(angleRad);
+            const toWorld = (lx, ly) => ({
+                x: cx + lx * cosA - ly * sinA,
+                y: cy + lx * sinA + ly * cosA
+            });
+
+            if (style === 'pointed') {
+                return [
+                    toWorld(-halfW * 0.6, -halfW),
+                    toWorld(halfW * 2.1, 0),
+                    toWorld(-halfW * 0.6, halfW)
+                ];
+            } else if (style === 'diamond') {
+                return [
+                    toWorld(-halfW * 1.2, 0),
+                    toWorld(halfW * 0.5, -halfW * 1.65),
+                    toWorld(halfW * 2.4, 0),
+                    toWorld(halfW * 0.5, halfW * 1.65)
+                ];
+            }
+            return null; // 'round' déjà géré par la capsule
+        }
+
+        function polyTreeToShapes(polyTree) {
+            const shapes = [];
+            function traverse(node) {
+                const contour = node.Contour();
+                if (contour && contour.length >= 3) {
+                    const pts = contour.map(pt => new THREE.Vector2(pt.X / CLIPPER_SCALE, pt.Y / CLIPPER_SCALE));
+                    if (THREE.ShapeUtils.area(pts) < 0) pts.reverse();
+                    const shape = new THREE.Shape(pts);
+
+                    const children = node.Childs();
+                    for (let i = 0; i < children.length; i++) {
+                        const holeNode = children[i];
+                        const holeContour = holeNode.Contour();
+                        if (holeContour && holeContour.length >= 3) {
+                            const hPts = holeContour.map(pt => new THREE.Vector2(pt.X / CLIPPER_SCALE, pt.Y / CLIPPER_SCALE));
+                            if (THREE.ShapeUtils.area(hPts) > 0) hPts.reverse();
+                            shape.holes.push(new THREE.Path(hPts));
+                        }
+                        const grandChildren = holeNode.Childs();
+                        for (let g = 0; g < grandChildren.length; g++) {
+                            traverse(grandChildren[g]);
+                        }
+                    }
+                    shapes.push(shape);
+                } else {
+                    const children = node.Childs();
+                    for (let i = 0; i < children.length; i++) traverse(children[i]);
+                }
+            }
+            const roots = polyTree.Childs();
+            for (let i = 0; i < roots.length; i++) traverse(roots[i]);
+            return shapes;
+        }
+
+        function buildSnowflakeShapes() {
+            const R = state.diameter / 2;
+            const halfArm = state.armWidth / 2;
+            const subjectPaths = new ClipperLib.Paths();
+
+            // 1. Noyau central (polygone harmonisé au nombre de branches)
+            const hubPts = createRegularPolygonPoints(state.arms, state.hubRadius, Math.PI / 2);
+            subjectPaths.push(toClipperPath(hubPts));
+
+            // Si le médaillon central est activé, l'intégrer directement dans l'union 2D du flocon
+            if (state.centerPlateEnabled) {
+                subjectPaths.push(toClipperPath(buildCenterPlatePolygon()));
+            }
+
+            // Anneau intérieur décoratif si le noyau est large
+            if (state.hubRadius >= 7.5) {
+                const ringPts = createRegularPolygonPoints(state.arms, state.hubRadius * 0.62, Math.PI / 2 + Math.PI / state.arms);
+                subjectPaths.push(toClipperPath(ringPts));
+            }
+
+            // 2. Génération symétrique des N branches principales + ramifications secondaires
+            // La branche 0 pointe exactement vers le haut (+Y, angle = PI/2) pour recevoir l'anneau
+            for (let i = 0; i < state.arms; i++) {
+                const armAngle = Math.PI / 2 + (i / state.arms) * Math.PI * 2;
+                const cosA = Math.cos(armAngle);
+                const sinA = Math.sin(armAngle);
+
+                const tipR = state.tipStyle === 'pointed'
+                    ? R - halfArm * 1.4
+                    : (state.tipStyle === 'diamond'
+                        ? R - halfArm * 1.6
+                        : (state.tipStyle === 'square' ? R : R - halfArm));
+                const ex = cosA * tipR;
+                const ey = sinA * tipR;
+
+                // Branche principale
+                const mainArmPts = state.tipStyle === 'square'
+                    ? createFlatBarPoints(0, 0, ex, ey, halfArm)
+                    : createCapsulePoints(0, 0, ex, ey, halfArm, 10);
+                subjectPaths.push(toClipperPath(mainArmPts));
+
+                // Pointe ornementale
+                const tipPoly = createTipOrnamentPoints(ex, ey, armAngle, halfArm, state.tipStyle);
+                if (tipPoly) {
+                    subjectPaths.push(toClipperPath(tipPoly));
+                }
+
+                // Branches secondaires en miroir gauche / droite
+                for (const sub of state.subBranches) {
+                    const dist = sub.pos * tipR;
+                    const bx = cosA * dist;
+                    const by = sinA * dist;
+                    const halfSubW = sub.thickness / 2;
+                    const subRad = (sub.angle * Math.PI) / 180;
+
+                    for (const side of [-1, 1]) {
+                        const sAngle = armAngle + side * subRad;
+                        const sx = bx + Math.cos(sAngle) * sub.length;
+                        const sy = by + Math.sin(sAngle) * sub.length;
+                        const subArmPts = state.tipStyle === 'square'
+                            ? createFlatBarPoints(bx, by, sx, sy, halfSubW)
+                            : createCapsulePoints(bx, by, sx, sy, halfSubW, 8);
+                        subjectPaths.push(toClipperPath(subArmPts));
+                    }
+                }
+            }
+
+            // 3. Anneau supérieur pour crochet (fusionné au sommet de la branche supérieure +Y)
+            let loopCenterY = R;
+            let loopOuterR = 0;
+            if (state.loopEnabled) {
+                const holeR = state.loopHoleDiam / 2;
+                loopOuterR = holeR + state.loopWall;
+                loopCenterY = R + loopOuterR - state.loopOverlap;
+
+                const ringSegs = 48;
+                const outerCircle = [];
+                for (let s = 0; s < ringSegs; s++) {
+                    const a = (s / ringSegs) * Math.PI * 2;
+                    outerCircle.push({
+                        x: Math.cos(a) * loopOuterR,
+                        y: loopCenterY + Math.sin(a) * loopOuterR
+                    });
+                }
+                subjectPaths.push(toClipperPath(outerCircle));
+            }
+
+            // Union booléenne propre de toutes les branches + anneau extérieur
+            const unionPaths = new ClipperLib.Paths();
+            const cUnion = new ClipperLib.Clipper();
+            cUnion.AddPaths(subjectPaths, ClipperLib.PolyType.ptSubject, true);
+            cUnion.Execute(
+                ClipperLib.ClipType.ctUnion,
+                unionPaths,
+                ClipperLib.PolyFillType.pftNonZero,
+                ClipperLib.PolyFillType.pftNonZero
+            );
+
+            // Soustraction du trou intérieur de l'anneau (après union pour garantir un trou parfaitement dégagé)
+            const finalTree = new ClipperLib.PolyTree();
+            const cFinal = new ClipperLib.Clipper();
+            cFinal.AddPaths(unionPaths, ClipperLib.PolyType.ptSubject, true);
+
+            const clipCuts = new ClipperLib.Paths();
+            if (state.loopEnabled) {
+                const holeR = state.loopHoleDiam / 2;
+                const ringSegs = 48;
+                const innerCircle = [];
+                for (let s = 0; s < ringSegs; s++) {
+                    const a = (s / ringSegs) * Math.PI * 2;
+                    innerCircle.push({
+                        x: Math.cos(a) * holeR,
+                        y: loopCenterY + Math.sin(a) * holeR
+                    });
+                }
+                clipCuts.push(toClipperPath(innerCircle));
+            }
+
+            if (clipCuts.length > 0) {
+                cFinal.AddPaths(clipCuts, ClipperLib.PolyType.ptClip, true);
+                cFinal.Execute(
+                    ClipperLib.ClipType.ctDifference,
+                    finalTree,
+                    ClipperLib.PolyFillType.pftEvenOdd,
+                    ClipperLib.PolyFillType.pftEvenOdd
+                );
+            } else {
+                cFinal.Execute(
+                    ClipperLib.ClipType.ctUnion,
+                    finalTree,
+                    ClipperLib.PolyFillType.pftNonZero,
+                    ClipperLib.PolyFillType.pftNonZero
+                );
+            }
+
+            return {
+                shapes: polyTreeToShapes(finalTree),
+                loopCenterY,
+                loopOuterR
+            };
+        }
+
+        // ==========================================
+        // 3B. SURFACE CENTRALE & TEXTE VECTORIEL 3D
+        // ==========================================
+        const FONT_URLS = {
+            "'Pacifico', cursive": "https://cdn.jsdelivr.net/fontsource/fonts/pacifico@latest/latin-400-normal.ttf",
+            "'Playfair Display', serif": "https://cdn.jsdelivr.net/fontsource/fonts/playfair-display@latest/latin-700-normal.ttf",
+            "'Bebas Neue', sans-serif": "https://cdn.jsdelivr.net/fontsource/fonts/bebas-neue@latest/latin-400-normal.ttf",
+            "'Open Sans', sans-serif": "https://cdn.jsdelivr.net/fontsource/fonts/open-sans@latest/latin-700-normal.ttf",
+            "'Oswald', sans-serif": "https://cdn.jsdelivr.net/fontsource/fonts/oswald@latest/latin-700-normal.ttf",
+            "'Roboto Mono', monospace": "https://cdn.jsdelivr.net/fontsource/fonts/roboto-mono@latest/latin-700-normal.ttf"
+        };
+
+        function loadVectorFont(fontKey, onReady) {
+            if (state.loadedFonts[fontKey]) {
+                if (onReady) onReady(state.loadedFonts[fontKey]);
+                return;
+            }
+            const url = FONT_URLS[fontKey] || FONT_URLS["'Pacifico', cursive"];
+            if (typeof opentype !== 'undefined') {
+                opentype.load(url, (err, font) => {
+                    if (!err && font) {
+                        state.loadedFonts[fontKey] = font;
+                        if (onReady) onReady(font);
+                    }
+                });
+            }
+        }
+
+        function sampleQuadBezier(p0, p1, p2, steps) {
+            const pts = [];
+            for (let i = 1; i <= steps; i++) {
+                const t = i / steps;
+                const mt = 1 - t;
+                pts.push({
+                    x: mt * mt * p0.x + 2 * mt * t * p1.x + t * t * p2.x,
+                    y: mt * mt * p0.y + 2 * mt * t * p1.y + t * t * p2.y
+                });
+            }
+            return pts;
+        }
+
+        function sampleCubicBezier(p0, p1, p2, p3, steps) {
+            const pts = [];
+            for (let i = 1; i <= steps; i++) {
+                const t = i / steps;
+                const mt = 1 - t;
+                pts.push({
+                    x: mt * mt * mt * p0.x + 3 * mt * mt * t * p1.x + 3 * mt * t * t * p2.x + t * t * t * p3.x,
+                    y: mt * mt * mt * p0.y + 3 * mt * mt * t * p1.y + 3 * mt * t * t * p2.y + t * t * t * p3.y
+                });
+            }
+            return pts;
+        }
+
+        function opentypePathToPolygons(otPath) {
+            const polys = [];
+            let current = [];
+            let pen = { x: 0, y: 0 };
+            for (const cmd of otPath.commands) {
+                if (cmd.type === 'M') {
+                    if (current.length >= 3) polys.push(current);
+                    current = [{ x: cmd.x, y: cmd.y }];
+                    pen = { x: cmd.x, y: cmd.y };
+                } else if (cmd.type === 'L') {
+                    current.push({ x: cmd.x, y: cmd.y });
+                    pen = { x: cmd.x, y: cmd.y };
+                } else if (cmd.type === 'Q') {
+                    current.push(...sampleQuadBezier(pen, { x: cmd.x1, y: cmd.y1 }, { x: cmd.x, y: cmd.y }, 28));
+                    pen = { x: cmd.x, y: cmd.y };
+                } else if (cmd.type === 'C') {
+                    current.push(...sampleCubicBezier(pen, { x: cmd.x1, y: cmd.y1 }, { x: cmd.x2, y: cmd.y2 }, { x: cmd.x, y: cmd.y }, 36));
+                    pen = { x: cmd.x, y: cmd.y };
+                } else if (cmd.type === 'Z') {
+                    if (current.length >= 3) polys.push(current);
+                    current = [];
+                }
+            }
+            if (current.length >= 3) polys.push(current);
+            return polys;
+        }
+
+        function buildCenterPlatePolygon() {
+            const r = state.centerPlateDiam / 2;
+            const shapeType = state.centerPlateShape;
+            if (shapeType === 'circle') {
+                return createRegularPolygonPoints(64, r, 0);
+            } else if (shapeType === 'hexagon') {
+                return createRegularPolygonPoints(6, r, Math.PI / 6);
+            } else if (shapeType === 'star') {
+                const pts = [];
+                const spikes = 6;
+                const innerR = r * 0.56;
+                for (let i = 0; i < spikes * 2; i++) {
+                    const rad = i % 2 === 0 ? r : innerR;
+                    const a = Math.PI / 2 + (i / (spikes * 2)) * Math.PI * 2;
+                    pts.push({ x: Math.cos(a) * rad, y: Math.sin(a) * rad });
+                }
+                return pts;
+            } else if (shapeType === 'heart') {
+                const pts = [];
+                const steps = 64;
+                for (let i = 0; i < steps; i++) {
+                    const t = (i / steps) * Math.PI * 2;
+                    const hx = 16 * Math.pow(Math.sin(t), 3);
+                    const hy = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+                    pts.push({ x: (hx / 17) * r, y: ((hy + 2.2) / 16.5) * r });
+                }
+                return pts;
+            }
+            return createRegularPolygonPoints(64, r, 0);
+        }
+
+        function buildCenterTextClipperPaths(platePoly) {
+            const txt = (state.centerText || '').trim();
+            if (!txt) return [];
+
+            const font = state.loadedFonts[state.centerFont];
+            if (!font) {
+                loadVectorFont(state.centerFont, () => generateModels());
+                return [];
+            }
+
+            const otPath = font.getPath(txt, 0, 0, 100);
+            const rawPolys = opentypePathToPolygons(otPath);
+            if (!rawPolys || rawPolys.length === 0) return [];
+
+            let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+            for (const poly of rawPolys) {
+                for (const p of poly) {
+                    if (p.x < minX) minX = p.x;
+                    if (p.x > maxX) maxX = p.x;
+                    if (p.y < minY) minY = p.y;
+                    if (p.y > maxY) maxY = p.y;
+                }
+            }
+            const rawW = (maxX - minX) || 1;
+            const rawH = (maxY - minY) || 1;
+            const cx = (minX + maxX) * 0.5;
+            const cy = (minY + maxY) * 0.5;
+
+            const targetSpan = state.centerPlateDiam * (state.centerTextSize / 100);
+            const scale = Math.min(targetSpan / rawW, (targetSpan * 0.65) / rawH);
+
+            const rotRad = -((state.centerTextRot || 0) * Math.PI) / 180;
+            const cosR = Math.cos(rotRad);
+            const sinR = Math.sin(rotRad);
+
+            const scaledPaths = new ClipperLib.Paths();
+            for (const poly of rawPolys) {
+                const cPath = [];
+                for (const p of poly) {
+                    const lx = (p.x - cx) * scale;
+                    const ly = -(p.y - cy) * scale;
+                    const rx = lx * cosR - ly * sinR;
+                    const ry = lx * sinR + ly * cosR;
+                    cPath.push({
+                        X: Math.round(rx * CLIPPER_SCALE),
+                        Y: Math.round(ry * CLIPPER_SCALE)
+                    });
+                }
+                if (cPath.length >= 3) scaledPaths.push(cPath);
+            }
+
+            const unifiedPaths = new ClipperLib.Paths();
+            const cUnion = new ClipperLib.Clipper();
+            cUnion.AddPaths(scaledPaths, ClipperLib.PolyType.ptSubject, true);
+            cUnion.Execute(
+                ClipperLib.ClipType.ctUnion,
+                unifiedPaths,
+                ClipperLib.PolyFillType.pftEvenOdd,
+                ClipperLib.PolyFillType.pftEvenOdd
+            );
+            const cleanedUnified = ClipperLib.Clipper.CleanPolygons(unifiedPaths, 0.015 * CLIPPER_SCALE);
+
+            let finalPaths = cleanedUnified;
+            if (state.centerTextMode === 'outline') {
+                const halfStroke = Math.max(0.12, state.centerTextOutline * 0.5);
+                const outerExp = new ClipperLib.Paths();
+                const coOut = new ClipperLib.ClipperOffset(2.0, 0.02 * CLIPPER_SCALE);
+                coOut.AddPaths(cleanedUnified, ClipperLib.JoinType.jtRound, ClipperLib.EndType.etClosedPolygon);
+                coOut.Execute(outerExp, halfStroke * CLIPPER_SCALE);
+
+                const innerExp = new ClipperLib.Paths();
+                const coIn = new ClipperLib.ClipperOffset(2.0, 0.02 * CLIPPER_SCALE);
+                coIn.AddPaths(cleanedUnified, ClipperLib.JoinType.jtRound, ClipperLib.EndType.etClosedPolygon);
+                coIn.Execute(innerExp, -halfStroke * CLIPPER_SCALE);
+
+                const ringPaths = new ClipperLib.Paths();
+                const cDiff = new ClipperLib.Clipper();
+                cDiff.AddPaths(outerExp, ClipperLib.PolyType.ptSubject, true);
+                cDiff.AddPaths(innerExp, ClipperLib.PolyType.ptClip, true);
+                cDiff.Execute(
+                    ClipperLib.ClipType.ctDifference,
+                    ringPaths,
+                    ClipperLib.PolyFillType.pftNonZero,
+                    ClipperLib.PolyFillType.pftNonZero
+                );
+                finalPaths = ClipperLib.Clipper.CleanPolygons(ringPaths, 0.015 * CLIPPER_SCALE);
+            }
+
+            // S'assurer que le texte reste strictement à l'intérieur du médaillon (avec marge de 1 mm)
+            const marginClip = new ClipperLib.Paths();
+            const coMargin = new ClipperLib.ClipperOffset(2.0, 0.02 * CLIPPER_SCALE);
+            coMargin.AddPath(toClipperPath(platePoly), ClipperLib.JoinType.jtRound, ClipperLib.EndType.etClosedPolygon);
+            coMargin.Execute(marginClip, -1.0 * CLIPPER_SCALE);
+
+            if (marginClip.length > 0) {
+                const clipped = new ClipperLib.Paths();
+                const cClip = new ClipperLib.Clipper();
+                cClip.AddPaths(finalPaths, ClipperLib.PolyType.ptSubject, true);
+                cClip.AddPaths(marginClip, ClipperLib.PolyType.ptClip, true);
+                cClip.Execute(
+                    ClipperLib.ClipType.ctIntersection,
+                    clipped,
+                    ClipperLib.PolyFillType.pftNonZero,
+                    ClipperLib.PolyFillType.pftNonZero
+                );
+                return ClipperLib.Clipper.CleanPolygons(clipped, 0.015 * CLIPPER_SCALE);
+            }
+            return finalPaths;
+        }
+
+        // Extrusion à faces supérieure/inférieure planes et flancs verticaux nets (sans artefacts d'ombrage)
+        function createCrispPlateExtrusion(shapes, depth, zOffset = 0, bevelAmt = 0) {
+            const bSize = Math.min(bevelAmt, depth * 0.3);
+            const coreDepth = Math.max(0.2, depth - bSize);
+            const geom = new THREE.ExtrudeGeometry(shapes, {
+                depth: coreDepth,
+                bevelEnabled: bSize > 0.02,
+                bevelThickness: bSize,
+                bevelSize: bSize * 0.75,
+                bevelSegments: 2,
+                curveSegments: 32
+            });
+            geom.computeBoundingBox();
+            const minZ = geom.boundingBox.min.z;
+            geom.translate(0, 0, -minZ + zOffset);
+
+            const nonIndexed = geom.index ? geom.toNonIndexed() : geom;
+            nonIndexed.computeVertexNormals();
+            return nonIndexed;
+        }
+
+        function buildCenterMedallionGeometries(totalSnowflakeH) {
+            if (!state.centerPlateEnabled) return [];
+            const platePoly = buildCenterPlatePolygon();
+            const platePath = toClipperPath(platePoly);
+            const isEngrave = state.centerTextMode === 'engrave' || state.centerTextMode === 'outline';
+            const depth = isEngrave
+                ? Math.min(state.centerTextDepth, Math.max(0.2, totalSnowflakeH - 0.8))
+                : state.centerTextDepth;
+
+            const markPaths = buildCenterTextClipperPaths(platePoly);
+            if (!markPaths || markPaths.length === 0) return [];
+
+            const parts = [];
+
+            if (!isEngrave) {
+                // RELIEF : les lettres extrudées reposent directement sur la surface plane du flocon (hauteur = totalSnowflakeH)
+                const textTree = new ClipperLib.PolyTree();
+                const cTxt = new ClipperLib.Clipper();
+                cTxt.AddPaths(markPaths, ClipperLib.PolyType.ptSubject, true);
+                cTxt.Execute(ClipperLib.ClipType.ctUnion, textTree, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
+                const txtShapes = polyTreeToShapes(textTree);
+                if (txtShapes.length > 0) {
+                    parts.push({ geom: createCrispPlateExtrusion(txtShapes, depth, totalSnowflakeH - 0.02, 0), isCavity: false });
+                }
+            } else {
+                // GRAVURE / CONTOUR :
+                // 1) Le corps principal du flocon et du médaillon reste plein sur la face arrière jusqu'à (totalSnowflakeH - depth)
+                // 2) Sur la face avant (de totalSnowflakeH - depth à totalSnowflakeH), on extrude uniquement le médaillon percé des lettres
+                const engravedLayerTree = new ClipperLib.PolyTree();
+                const cDiff = new ClipperLib.Clipper();
+                cDiff.AddPath(platePath, ClipperLib.PolyType.ptSubject, true);
+                cDiff.AddPaths(markPaths, ClipperLib.PolyType.ptClip, true);
+                cDiff.Execute(
+                    ClipperLib.ClipType.ctDifference,
+                    engravedLayerTree,
+                    ClipperLib.PolyFillType.pftNonZero,
+                    ClipperLib.PolyFillType.pftNonZero
+                );
+                const engravedShapes = polyTreeToShapes(engravedLayerTree);
+                if (engravedShapes.length > 0) {
+                    parts.push({
+                        geom: createCrispPlateExtrusion(engravedShapes, depth, totalSnowflakeH - depth, 0),
+                        isCavity: false
+                    });
+                }
+            }
+
+            return parts;
+        }
+
+        // ==========================================
+        // 4. EXTRUSION 3D & CONSTRUCTION DE LA SCÈNE
+        // ==========================================
+        function buildOrnamentGeometry() {
+            const { shapes, loopCenterY, loopOuterR } = buildSnowflakeShapes();
+            const isEngrave = state.centerPlateEnabled && (state.centerTextMode === 'engrave' || state.centerTextMode === 'outline');
+            const engraveDepth = isEngrave
+                ? Math.min(state.centerTextDepth, Math.max(0.2, state.thickness - 0.8))
+                : 0;
+            const mainHeight = state.thickness - engraveDepth;
+
+            const bevelAmt = Math.min(state.bevel, mainHeight * 0.3);
+            const coreDepth = Math.max(0.2, mainHeight - bevelAmt * 2);
+
+            const geom = new THREE.ExtrudeGeometry(shapes, {
+                depth: coreDepth,
+                bevelEnabled: bevelAmt > 0.02,
+                bevelThickness: bevelAmt,
+                bevelSize: bevelAmt * 0.75,
+                bevelSegments: 2,
+                curveSegments: 28
+            });
+
+            geom.computeBoundingBox();
+            const minZ = geom.boundingBox.min.z;
+            geom.translate(0, 0, -minZ);
+
+            const nonIndexed = geom.index ? geom.toNonIndexed() : geom;
+            nonIndexed.computeVertexNormals();
+            return { geom: nonIndexed, loopCenterY, loopOuterR };
+        }
+
+        function updateHookVisual(loopCenterY) {
+            while (hookVisualGroup.children.length > 0) {
+                const c = hookVisualGroup.children[0];
+                hookVisualGroup.remove(c);
+                if (c.geometry) c.geometry.dispose();
+            }
+
+            if (!state.loopEnabled || state.viewMode !== 'hanging') {
+                hookVisualGroup.visible = false;
+                return;
+            }
+            hookVisualGroup.visible = true;
+
+            const hookMat = new THREE.MeshStandardMaterial({
+                color: 0xd4af37,
+                metalness: 0.88,
+                roughness: 0.22
+            });
+
+            // Géométrie réaliste d'un crochet de décoration de Noël en fil métallique :
+            // La boucle inférieure traverse le trou de l'anneau (axe Z) et remonte en col de cygne.
+            const holeR = state.loopHoleDiam / 2;
+            const halfThick = state.thickness / 2;
+            const wireR = Math.max(0.28, Math.min(0.45, holeR * 0.22));
+            const hookBottomY = loopCenterY - holeR + wireR * 1.15;
+            const neckY = loopCenterY + holeR + state.loopWall + 3.2;
+
+            const hookPoints = [
+                // Extrémité inférieure du petit crochet replié devant le flocon
+                new THREE.Vector3(0, hookBottomY + 2.4, halfThick + 2.3),
+                new THREE.Vector3(0, hookBottomY + 0.6, halfThick + 1.8),
+                // Passage sous et à travers l'œillet du flocon
+                new THREE.Vector3(0, hookBottomY, 0),
+                new THREE.Vector3(0, hookBottomY + 0.7, -(halfThick + 1.7)),
+                // Remontée le long de la tige centrale derrière l'anneau
+                new THREE.Vector3(0, loopCenterY + holeR * 0.6, -(halfThick + 1.5)),
+                new THREE.Vector3(0, neckY, -0.4),
+                new THREE.Vector3(0, neckY + 5.5, 0),
+                // Grand arceau supérieur pour accrocher à la branche du sapin
+                new THREE.Vector3(2.8, neckY + 9.2, 0),
+                new THREE.Vector3(6.2, neckY + 7.6, 0),
+                new THREE.Vector3(6.5, neckY + 4.2, 0),
+                new THREE.Vector3(4.6, neckY + 3.0, 0)
+            ];
+
+            const curve = new THREE.CatmullRomCurve3(hookPoints, false, 'catmullrom', 0.45);
+            const tubeGeom = new THREE.TubeGeometry(curve, 64, wireR, 12, false);
+            const hookMesh = new THREE.Mesh(tubeGeom, hookMat);
+            hookMesh.castShadow = true;
+            hookVisualGroup.add(hookMesh);
+
+            // Petites sphères d'extrémité pour adoucir les bouts du fil métallique
+            const capGeom = new THREE.SphereGeometry(wireR, 10, 10);
+            const startCap = new THREE.Mesh(capGeom, hookMat);
+            startCap.position.copy(hookPoints[0]);
+            const endCap = new THREE.Mesh(capGeom, hookMat);
+            endCap.position.copy(hookPoints[hookPoints.length - 1]);
+            hookVisualGroup.add(startCap, endCap);
+        }
+
+        function computeGeometryMetrics(geom) {
+            const pos = geom.attributes.position;
+            const idx = geom.index;
+            const triCount = idx ? idx.count / 3 : pos.count / 3;
+            let vol = 0;
+            const v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), cross = new THREE.Vector3();
+
+            for (let i = 0; i < triCount; i++) {
+                const i0 = idx ? idx.getX(i * 3) : i * 3;
+                const i1 = idx ? idx.getX(i * 3 + 1) : i * 3 + 1;
+                const i2 = idx ? idx.getX(i * 3 + 2) : i * 3 + 2;
+                v0.fromBufferAttribute(pos, i0);
+                v1.fromBufferAttribute(pos, i1);
+                v2.fromBufferAttribute(pos, i2);
+                cross.crossVectors(v1, v2);
+                vol += v0.dot(cross) / 6;
+            }
+            return { volumeMm3: Math.abs(vol), triangles: Math.round(triCount) };
+        }
+
+        function generateModels() {
+            while (ornamentGroup.children.length > 0) {
+                const m = ornamentGroup.children[0];
+                ornamentGroup.remove(m);
+                if (m.geometry) m.geometry.dispose();
+            }
+
+            const baseColor = new THREE.Color(state.color);
+            const mat = new THREE.MeshStandardMaterial({
+                color: baseColor,
+                roughness: 0.35,
+                metalness: 0.08,
+                wireframe: state.wireframe,
+                side: THREE.DoubleSide
+            });
+
+            const cavityColor = baseColor.clone().multiplyScalar(0.76);
+            const cavityMat = new THREE.MeshStandardMaterial({
+                color: cavityColor,
+                roughness: 0.55,
+                metalness: 0.05,
+                wireframe: state.wireframe,
+                side: THREE.DoubleSide
+            });
+
+            const { geom, loopCenterY, loopOuterR } = buildOrnamentGeometry();
+            const mainMesh = new THREE.Mesh(geom, mat);
+            mainMesh.castShadow = true;
+            mainMesh.receiveShadow = true;
+            ornamentGroup.add(mainMesh);
+
+            // Ajout du médaillon central et du texte gravé / en relief haute définition
+            const centerParts = buildCenterMedallionGeometries(state.thickness);
+            for (const part of centerParts) {
+                const cm = new THREE.Mesh(part.geom, part.isCavity ? cavityMat : mat);
+                cm.castShadow = true;
+                cm.receiveShadow = true;
+                ornamentGroup.add(cm);
+            }
+
+            updateHookVisual(loopCenterY);
+
+            if (state.viewMode === 'hanging') {
+                // Centrer le flocon en Z dans son groupe afin qu'il pivote sur son axe central sans osciller
+                ornamentGroup.children.forEach(child => {
+                    child.position.z = -state.thickness / 2;
+                });
+                ornamentGroup.rotation.set(0, ornamentGroup.rotation.y, 0);
+                ornamentGroup.position.set(0, 0, 0);
+                hookVisualGroup.rotation.y = ornamentGroup.rotation.y;
+                if (buildPlateGrid) buildPlateGrid.visible = false;
+            } else {
+                ornamentGroup.children.forEach(child => {
+                    child.position.z = 0;
+                });
+                ornamentGroup.rotation.set(-Math.PI / 2, 0, 0);
+                ornamentGroup.position.set(0, 0, 0);
+                if (buildPlateGrid) buildPlateGrid.visible = true;
+            }
+
+            // Métriques d'impression 3D
+            let totalVolMm3 = 0;
+            let totalTris = 0;
+            ornamentGroup.traverse(obj => {
+                if (obj.isMesh && obj.geometry) {
+                    const m = computeGeometryMetrics(obj.geometry);
+                    totalVolMm3 += m.volumeMm3;
+                    totalTris += m.triangles;
+                }
+            });
+
+            const weightG = (totalVolMm3 / 1000) * 1.24;
+            const estCost = weightG * 0.025; // ~25 $ / kg de filament PLA
+            const estMinutes = Math.max(4, Math.round(weightG * 2.6 + 5));
+            const totalHeightMm = state.loopEnabled
+                ? (state.diameter / 2 + loopCenterY + loopOuterR)
+                : state.diameter;
+
+            document.getElementById('est-weight').textContent = `~${weightG.toFixed(1)} g`;
+            document.getElementById('est-cost').textContent = `~${estCost.toFixed(2)} $`;
+            document.getElementById('est-time').textContent = `~${estMinutes} min`;
+            document.getElementById('est-dims').textContent = `${state.diameter.toFixed(0)} × ${totalHeightMm.toFixed(0)} mm`;
+            document.getElementById('poly-count').textContent = `${totalTris.toLocaleString('fr-FR')} triangles`;
+
+            renderBranchEditor();
+        }
+
+        // ==========================================
+        // 5. ÉDITEUR INTERACTIF DE BRANCHES SECONDAIRES
+        // ==========================================
+        function renderBranchEditor() {
+            const containerEl = document.getElementById('branch-interactive-editor');
+            if (!containerEl) return;
+
+            const svgW = 280;
+            const svgH = 156;
+            const baseX = 32;
+            const tipX = 248;
+            const midY = svgH / 2;
+            const armLenPx = tipX - baseX;
+            const R = state.diameter / 2;
+
+            let svg = `<svg id="svg-branch-editor" viewBox="0 0 ${svgW} ${svgH}" class="w-full max-w-[300px] rounded-xl bg-slate-900/65 border border-slate-400/25 touch-none select-none cursor-crosshair">`;
+
+            for (let g = 1; g <= 4; g++) {
+                const gx = baseX + (g / 4) * armLenPx;
+                svg += `<line x1="${gx}" y1="12" x2="${gx}" y2="${svgH - 12}" stroke="rgba(148,163,184,0.14)" stroke-dasharray="3,3"/>`;
+            }
+
+            svg += `<circle cx="${baseX}" cy="${midY}" r="12" fill="rgba(20,184,166,0.2)" stroke="#14b8a6" stroke-width="1.5"/>`;
+
+            const strokeW = Math.max(4, Math.min(12, (state.armWidth / R) * armLenPx));
+            svg += `<line x1="${baseX}" y1="${midY}" x2="${tipX}" y2="${midY}" stroke="#38bdf8" stroke-width="${strokeW}" stroke-linecap="round"/>`;
+            svg += `<line id="master-arm-hit" x1="${baseX}" y1="${midY}" x2="${tipX}" y2="${midY}" stroke="transparent" stroke-width="26" class="cursor-pointer"/>`;
+
+            state.subBranches.forEach(sub => {
+                const isSelected = sub.id === state.selectedSubId;
+                const bx = baseX + sub.pos * armLenPx;
+                const lenPx = Math.min(64, Math.max(16, (sub.length / R) * armLenPx));
+                const rad = (sub.angle * Math.PI) / 180;
+                const tx = bx + Math.cos(rad) * lenPx;
+                const tyTop = midY - Math.sin(rad) * lenPx;
+                const tyBot = midY + Math.sin(rad) * lenPx;
+                const subStroke = Math.max(2.5, Math.min(8, (sub.thickness / R) * armLenPx));
+                const col = isSelected ? '#2dd4bf' : '#94a3b8';
+
+                svg += `<line x1="${bx}" y1="${midY}" x2="${tx}" y2="${tyTop}" stroke="${col}" stroke-width="${subStroke}" stroke-linecap="round"/>`;
+                svg += `<line x1="${bx}" y1="${midY}" x2="${tx}" y2="${tyBot}" stroke="${col}" stroke-width="${subStroke}" stroke-linecap="round"/>`;
+
+                svg += `<circle data-drag-base="${sub.id}" cx="${bx}" cy="${midY}" r="${isSelected ? 6.5 : 5}" fill="${isSelected ? '#0d9488' : '#475569'}" stroke="#ffffff" stroke-width="1.6" class="cursor-ew-resize"/>`;
+                svg += `<polygon data-drag-tip="${sub.id}" points="${tx},${tyTop - 6} ${tx + 6},${tyTop} ${tx},${tyTop + 6} ${tx - 6},${tyTop}" fill="${isSelected ? '#38bdf8' : '#64748b'}" stroke="#ffffff" stroke-width="1.4" class="cursor-grab"/>`;
+            });
+
+            svg += `</svg>`;
+            containerEl.innerHTML = svg;
+
+            const svgEl = document.getElementById('svg-branch-editor');
+
+            const hitLine = document.getElementById('master-arm-hit');
+            if (hitLine) {
+                hitLine.addEventListener('click', (e) => {
+                    const rect = svgEl.getBoundingClientRect();
+                    const svgX = ((e.clientX - rect.left) / rect.width) * svgW;
+                    const pos = Math.max(0.15, Math.min(0.88, (svgX - baseX) / armLenPx));
+                    addSubBranch(pos);
+                });
+            }
+
+            svgEl.querySelectorAll('[data-drag-base]').forEach(el => {
+                el.addEventListener('pointerdown', (e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    const id = parseInt(el.dataset.dragBase, 10);
+                    state.selectedSubId = id;
+                    syncSelectedSubBranchUI();
+                    const rect = svgEl.getBoundingClientRect();
+
+                    const onMove = (ev) => {
+                        const svgX = ((ev.clientX - rect.left) / rect.width) * svgW;
+                        const sub = state.subBranches.find(s => s.id === id);
+                        if (!sub) return;
+                        sub.pos = Math.max(0.15, Math.min(0.88, (svgX - baseX) / armLenPx));
+                        syncSelectedSubBranchUI();
+                        generateModels();
+                    };
+                    const onUp = () => {
+                        window.removeEventListener('pointermove', onMove);
+                        window.removeEventListener('pointerup', onUp);
+                    };
+                    window.addEventListener('pointermove', onMove);
+                    window.addEventListener('pointerup', onUp);
+                });
+            });
+
+            svgEl.querySelectorAll('[data-drag-tip]').forEach(el => {
+                el.addEventListener('pointerdown', (e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    const id = parseInt(el.dataset.dragTip, 10);
+                    state.selectedSubId = id;
+                    syncSelectedSubBranchUI();
+                    const rect = svgEl.getBoundingClientRect();
+
+                    const onMove = (ev) => {
+                        const sub = state.subBranches.find(s => s.id === id);
+                        if (!sub) return;
+                        const bx = baseX + sub.pos * armLenPx;
+                        const svgX = ((ev.clientX - rect.left) / rect.width) * svgW;
+                        const svgY = ((ev.clientY - rect.top) / rect.height) * svgH;
+
+                        const dx = svgX - bx;
+                        const dy = midY - svgY;
+                        const distPx = Math.hypot(dx, dy);
+                        const deg = (Math.atan2(Math.max(4, dy), dx) * 180) / Math.PI;
+
+                        sub.angle = Math.max(20, Math.min(80, Math.round(deg)));
+                        sub.length = Math.max(4, Math.min(38, Math.round(((distPx / armLenPx) * R) * 2) / 2));
+                        syncSelectedSubBranchUI();
+                        generateModels();
+                    };
+                    const onUp = () => {
+                        window.removeEventListener('pointermove', onMove);
+                        window.removeEventListener('pointerup', onUp);
+                    };
+                    window.addEventListener('pointermove', onMove);
+                    window.addEventListener('pointerup', onUp);
+                });
+            });
+        }
+
+        function addSubBranch(pos = 0.55) {
+            if (state.subBranches.length >= 6) {
+                showToast('Maximum de 6 paires de branches secondaires atteint');
+                return;
+            }
+            const newSub = {
+                id: state.nextSubId++,
+                pos: Number(pos.toFixed(2)),
+                length: 13,
+                angle: 48,
+                thickness: Math.max(2.0, Number((state.armWidth * 0.72).toFixed(1)))
+            };
+            state.subBranches.push(newSub);
+            state.selectedSubId = newSub.id;
+            syncSelectedSubBranchUI();
+            generateModels();
+        }
+
+        function syncSelectedSubBranchUI() {
+            const panel = document.getElementById('selected-branch-panel');
+            const countLbl = document.getElementById('lbl-branch-count');
+            const totalTwigs = state.subBranches.length * state.arms * 2;
+            countLbl.textContent = `${state.subBranches.length} paire(s) active(s) (${totalTwigs} rameaux au total)`;
+
+            const idx = state.subBranches.findIndex(s => s.id === state.selectedSubId);
+            if (idx === -1) {
+                panel.classList.add('hidden');
+                return;
+            }
+            panel.classList.remove('hidden');
+            const sub = state.subBranches[idx];
+
+            document.getElementById('lbl-selected-branch').textContent = `Paire #${idx + 1} sélectionnée`;
+            document.getElementById('inp-sub-pos').value = Math.round(sub.pos * 100);
+            document.getElementById('val-sub-pos').textContent = `${Math.round(sub.pos * 100)}%`;
+
+            document.getElementById('inp-sub-len').value = sub.length;
+            document.getElementById('val-sub-len').textContent = formatDim(sub.length);
+
+            document.getElementById('inp-sub-angle').value = sub.angle;
+            document.getElementById('val-sub-angle').textContent = `${sub.angle}°`;
+
+            document.getElementById('inp-sub-thick').value = sub.thickness;
+            document.getElementById('val-sub-thick').textContent = formatDim(sub.thickness);
+        }
+
+        // ==========================================
+        // 6. EXPORTATION & PARTAGE .STL (IMPRESSION 3D)
+        // ==========================================
+        function createSnowflakeSTLPayload() {
+            const { geom } = buildOrnamentGeometry();
+            const exportGeom = geom.clone();
+            exportGeom.computeBoundingBox();
+            exportGeom.translate(0, 0, -exportGeom.boundingBox.min.z);
+
+            const exportScene = new THREE.Scene();
+            exportScene.add(new THREE.Mesh(exportGeom));
+
+            const centerParts = buildCenterMedallionGeometries(state.thickness);
+            for (const part of centerParts) {
+                exportScene.add(new THREE.Mesh(part.geom));
+            }
+
+            const exporter = new THREE.STLExporter();
+            const stlBinary = exporter.parse(exportScene, { binary: true });
+            const blob = new Blob([stlBinary], { type: 'application/octet-stream' });
+            const filename = `flocon_noel_${state.arms}branches_${state.diameter}mm.stl`;
+
+            exportGeom.dispose();
+            centerParts.forEach(part => part.geom.dispose());
+
+            return { blob, filename };
+        }
+
+        function triggerSTLDownload(blob, filename) {
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+        }
+
+        function exportSnowflakeSTL() {
+            const { blob, filename } = createSnowflakeSTLPayload();
+            triggerSTLDownload(blob, filename);
+            showToast(`Exporté : ${filename}`);
+        }
+
+        function getSnowflakeSummaryText(filename) {
+            return `Flocon de Noël 3D (${filename})\n` +
+                `• Branches : ${state.arms}\n` +
+                `• Diamètre : ${state.diameter} mm | Épaisseur : ${state.thickness} mm\n` +
+                (state.centerPlateEnabled && state.centerText ? `• Texte gravé : "${state.centerText}"\n` : '') +
+                `Prêt pour l'impression 3D sans support.`;
+        }
+
+        function openShareFallbackModal(blob, filename) {
+            const modal = document.getElementById('share-modal');
+            const sizeKb = Math.max(1, Math.round(blob.size / 1024));
+            document.getElementById('share-file-meta').textContent = `${filename} • ${sizeKb} Ko`;
+            window._pendingSharePayload = { blob, filename };
+            modal.classList.remove('hidden');
+        }
+
+        async function tryNativeFileShare(blob, filename) {
+            if (!navigator.share) return false;
+            // Plusieurs navigateurs (Chrome/Safari/Android) rejettent 'model/stl' dans canShare() mais acceptent 'application/octet-stream'
+            const candidateTypes = ['application/octet-stream', 'model/stl', ''];
+            for (const mime of candidateTypes) {
+                try {
+                    const file = new File([blob], filename, mime ? { type: mime } : undefined);
+                    if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+                        await navigator.share({
+                            title: 'Flocon de Noël 3D (.STL)',
+                            text: `Modèle 3D prêt à imprimer (${state.arms} branches, ${state.diameter} mm).`,
+                            files: [file]
+                        });
+                        showToast(`Fichier partagé : ${filename}`);
+                        return true;
+                    }
+                } catch (err) {
+                    if (err && err.name === 'AbortError') return true; // L'utilisateur a fermé la feuille de partage volontairement
+                }
+            }
+            return false;
+        }
+
+        async function shareSnowflakeSTL() {
+            const { blob, filename } = createSnowflakeSTLPayload();
+            const shared = await tryNativeFileShare(blob, filename);
+            if (!shared) {
+                openShareFallbackModal(blob, filename);
+            }
+        }
+
+        // ==========================================
+        // 7. GESTION DES ÉVÉNEMENTS UI
+        // ==========================================
+        function refreshAllLabels() {
+            document.getElementById('val-arms').textContent = `${state.arms} branches`;
+            document.getElementById('val-diameter').textContent = formatDim(state.diameter);
+            document.getElementById('val-arm-width').textContent = formatDim(state.armWidth);
+            document.getElementById('val-hub-radius').textContent = formatDim(state.hubRadius);
+            document.getElementById('val-loop-hole').textContent = formatDim(state.loopHoleDiam);
+            document.getElementById('val-loop-wall').textContent = formatDim(state.loopWall);
+            document.getElementById('val-loop-overlap').textContent = formatDim(state.loopOverlap);
+            document.getElementById('val-plate-diam').textContent = formatDim(state.centerPlateDiam);
+            document.getElementById('val-text-outline').textContent = formatDim(state.centerTextOutline);
+            document.getElementById('val-text-size').textContent = `${state.centerTextSize}%`;
+            document.getElementById('val-text-depth').textContent = formatDim(state.centerTextDepth);
+            document.getElementById('val-text-rot').textContent = `${state.centerTextRot}°`;
+            document.getElementById('val-thickness').textContent = formatDim(state.thickness);
+            document.getElementById('val-bevel').textContent = formatDim(state.bevel);
+            syncSelectedSubBranchUI();
+        }
+
+        document.querySelectorAll('.accordion-trigger').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const target = document.getElementById(btn.dataset.target);
+                const arrow = btn.querySelector('.accordion-arrow');
+                target.classList.toggle('open');
+                arrow.classList.toggle('open');
+            });
+        });
+
+        // Modèles prédéfinis
+        const ALL_SNOWFLAKE_PRESETS = {
+            classic: SNOWFLAKE_PRESETS.classic,
+            star: {
+                arms: 8,
+                diameter: 96,
+                armWidth: 3.4,
+                hubRadius: 10.5,
+                tipStyle: 'diamond',
+                subBranches: [
+                    { id: 1, pos: 0.38, length: 17, angle: 44, thickness: 2.6 },
+                    { id: 2, pos: 0.65, length: 12, angle: 44, thickness: 2.2 },
+                    { id: 3, pos: 0.84, length: 6.5, angle: 42, thickness: 2.0 }
+                ]
+            },
+            delicate: {
+                arms: 12,
+                diameter: 104,
+                armWidth: 2.6,
+                hubRadius: 13.0,
+                tipStyle: 'round',
+                subBranches: [
+                    { id: 1, pos: 0.48, length: 13, angle: 45, thickness: 2.0 },
+                    { id: 2, pos: 0.74, length: 8, angle: 40, thickness: 1.8 }
+                ]
+            }
+        };
+
+        document.querySelectorAll('.preset-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.preset-btn').forEach(b => {
+                    b.className = 'preset-btn py-2 px-2 rounded-xl bg-white/40 dark:bg-slate-950/35 border border-white/50 dark:border-white/10 hover:border-teal-400 text-slate-700 dark:text-slate-200 transition';
+                });
+                btn.className = 'preset-btn py-2 px-2 rounded-xl bg-teal-500/20 border border-teal-400 text-teal-700 dark:text-teal-300 font-semibold transition';
+
+                const p = ALL_SNOWFLAKE_PRESETS[btn.dataset.preset];
+                if (!p) return;
+                state.arms = p.arms;
+                state.diameter = p.diameter;
+                state.armWidth = p.armWidth;
+                state.hubRadius = p.hubRadius;
+                state.tipStyle = p.tipStyle;
+                state.subBranches = p.subBranches.map(s => ({ ...s }));
+                state.selectedSubId = state.subBranches[0]?.id || null;
+                state.nextSubId = state.subBranches.length + 1;
+
+                document.getElementById('inp-arms').value = state.arms;
+                document.getElementById('inp-diameter').value = state.diameter;
+                document.getElementById('inp-arm-width').value = state.armWidth;
+                document.getElementById('inp-hub-radius').value = state.hubRadius;
+
+                document.querySelectorAll('.tip-btn').forEach(tb => {
+                    tb.className = tb.dataset.tip === state.tipStyle
+                        ? 'tip-btn py-1.5 rounded-full bg-gradient-to-b from-sky-400 to-teal-500 text-slate-950 shadow-sm transition'
+                        : 'tip-btn py-1.5 rounded-full text-slate-700 dark:text-slate-200 transition';
+                });
+
+                refreshAllLabels();
+                generateModels();
+            });
+        });
+
+        // Curseurs structure & anneau & 3D
+        const directSliders = [
+            ['inp-arms', 'arms'],
+            ['inp-diameter', 'diameter'],
+            ['inp-arm-width', 'armWidth'],
+            ['inp-hub-radius', 'hubRadius'],
+            ['inp-loop-hole', 'loopHoleDiam'],
+            ['inp-loop-wall', 'loopWall'],
+            ['inp-loop-overlap', 'loopOverlap'],
+            ['inp-plate-diam', 'centerPlateDiam'],
+            ['inp-text-outline', 'centerTextOutline'],
+            ['inp-text-size', 'centerTextSize'],
+            ['inp-text-depth', 'centerTextDepth'],
+            ['inp-text-rot', 'centerTextRot'],
+            ['inp-thickness', 'thickness'],
+            ['inp-bevel', 'bevel']
+        ];
+
+        directSliders.forEach(([id, key]) => {
+            document.getElementById(id).addEventListener('input', (e) => {
+                state[key] = parseFloat(e.target.value);
+                refreshAllLabels();
+                generateModels();
+            });
+        });
+
+        // Style d'extrémité
+        document.querySelectorAll('.tip-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.tip-btn').forEach(b => {
+                    b.className = 'tip-btn py-1.5 rounded-full text-slate-700 dark:text-slate-200 transition';
+                });
+                btn.className = 'tip-btn py-1.5 rounded-full bg-gradient-to-b from-sky-400 to-teal-500 text-slate-950 shadow-sm transition';
+                state.tipStyle = btn.dataset.tip;
+                generateModels();
+            });
+        });
+
+        // Contrôles des branches secondaires
+        document.getElementById('btn-add-subbranch').addEventListener('click', () => {
+            addSubBranch(0.52);
+        });
+
+        document.getElementById('btn-delete-subbranch').addEventListener('click', () => {
+            state.subBranches = state.subBranches.filter(s => s.id !== state.selectedSubId);
+            state.selectedSubId = state.subBranches[0]?.id || null;
+            syncSelectedSubBranchUI();
+            generateModels();
+        });
+
+        document.getElementById('btn-clear-subbranches').addEventListener('click', () => {
+            state.subBranches = [];
+            state.selectedSubId = null;
+            syncSelectedSubBranchUI();
+            generateModels();
+        });
+
+        document.getElementById('inp-sub-pos').addEventListener('input', (e) => {
+            const sub = state.subBranches.find(s => s.id === state.selectedSubId);
+            if (!sub) return;
+            sub.pos = parseFloat(e.target.value) / 100;
+            syncSelectedSubBranchUI();
+            generateModels();
+        });
+
+        document.getElementById('inp-sub-len').addEventListener('input', (e) => {
+            const sub = state.subBranches.find(s => s.id === state.selectedSubId);
+            if (!sub) return;
+            sub.length = parseFloat(e.target.value);
+            syncSelectedSubBranchUI();
+            generateModels();
+        });
+
+        document.getElementById('inp-sub-angle').addEventListener('input', (e) => {
+            const sub = state.subBranches.find(s => s.id === state.selectedSubId);
+            if (!sub) return;
+            sub.angle = parseFloat(e.target.value);
+            syncSelectedSubBranchUI();
+            generateModels();
+        });
+
+        document.getElementById('inp-sub-thick').addEventListener('input', (e) => {
+            const sub = state.subBranches.find(s => s.id === state.selectedSubId);
+            if (!sub) return;
+            sub.thickness = parseFloat(e.target.value);
+            syncSelectedSubBranchUI();
+            generateModels();
+        });
+
+        // Activation de l'anneau supérieur
+        document.getElementById('chk-loop-enabled').addEventListener('change', (e) => {
+            state.loopEnabled = e.target.checked;
+            document.getElementById('loop-controls').classList.toggle('hidden', !state.loopEnabled);
+            generateModels();
+        });
+
+        // Contrôles Surface centrale & Texte personnalisé
+        document.getElementById('chk-center-plate').addEventListener('change', (e) => {
+            state.centerPlateEnabled = e.target.checked;
+            document.getElementById('center-plate-controls').classList.toggle('hidden', !state.centerPlateEnabled);
+            if (state.centerPlateEnabled) {
+                loadVectorFont(state.centerFont, () => generateModels());
+            }
+            generateModels();
+        });
+
+        document.querySelectorAll('.plate-shape-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.plate-shape-btn').forEach(b => {
+                    b.className = 'plate-shape-btn py-1.5 rounded-full text-slate-700 dark:text-slate-200 transition';
+                });
+                btn.className = 'plate-shape-btn py-1.5 rounded-full bg-gradient-to-b from-sky-400 to-teal-500 text-slate-950 shadow-sm transition';
+                state.centerPlateShape = btn.dataset.plateShape;
+                generateModels();
+            });
+        });
+
+        function setCenterTextMode(mode) {
+            state.centerTextMode = mode;
+            ['engrave', 'outline', 'emboss'].forEach(m => {
+                const btn = document.getElementById(`btn-text-${m}`);
+                btn.className = m === mode
+                    ? 'py-1.5 rounded-full bg-gradient-to-b from-sky-400 to-teal-500 text-slate-950 shadow-sm transition'
+                    : 'py-1.5 rounded-full transition text-slate-700 dark:text-slate-200';
+            });
+            document.getElementById('text-outline-wrap').classList.toggle('hidden', mode !== 'outline');
+            generateModels();
+        }
+
+        document.getElementById('btn-text-engrave').addEventListener('click', () => setCenterTextMode('engrave'));
+        document.getElementById('btn-text-outline').addEventListener('click', () => setCenterTextMode('outline'));
+        document.getElementById('btn-text-emboss').addEventListener('click', () => setCenterTextMode('emboss'));
+
+        document.getElementById('inp-center-text').addEventListener('input', (e) => {
+            state.centerText = e.target.value;
+            generateModels();
+        });
+
+        document.getElementById('inp-center-font').addEventListener('change', (e) => {
+            state.centerFont = e.target.value;
+            loadVectorFont(state.centerFont, () => generateModels());
+        });
+
+        // Couleurs filament
+        document.getElementById('inp-ornament-color').addEventListener('input', (e) => {
+            state.color = e.target.value;
+            generateModels();
+        });
+        document.querySelectorAll('.color-swatch').forEach(sw => {
+            sw.addEventListener('click', () => {
+                state.color = sw.dataset.color;
+                document.getElementById('inp-ornament-color').value = state.color;
+                generateModels();
+            });
+        });
+
+        // Modes de vue & options caméra
+        document.querySelectorAll('.view-mode-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.view-mode-btn').forEach(b => {
+                    b.className = 'view-mode-btn px-3.5 py-1.5 rounded-full text-xs font-medium text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white transition';
+                });
+                btn.className = 'view-mode-btn px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm transition';
+                state.viewMode = btn.dataset.mode;
+
+                if (state.viewMode === 'plate') {
+                    camera.position.set(0, 145, 75);
+                } else {
+                    camera.position.set(0, 30, 165);
+                }
+                controls.target.set(0, 0, 0);
+                generateModels();
+            });
+        });
+
+        document.getElementById('chk-wireframe').addEventListener('change', (e) => {
+            state.wireframe = e.target.checked;
+            generateModels();
+        });
+        document.getElementById('chk-turntable').addEventListener('change', (e) => {
+            state.turntable = e.target.checked;
+        });
+
+        // Export & Partage STL
+        document.getElementById('btn-export-stl').addEventListener('click', exportSnowflakeSTL);
+        document.getElementById('btn-share-stl').addEventListener('click', shareSnowflakeSTL);
+
+        const shareModal = document.getElementById('share-modal');
+        document.getElementById('btn-close-share').addEventListener('click', () => shareModal.classList.add('hidden'));
+        shareModal.addEventListener('click', (e) => { if (e.target === shareModal) shareModal.classList.add('hidden'); });
+
+        document.getElementById('btn-share-retry-native').addEventListener('click', async () => {
+            const p = window._pendingSharePayload || createSnowflakeSTLPayload();
+            const ok = await tryNativeFileShare(p.blob, p.filename);
+            if (ok) {
+                shareModal.classList.add('hidden');
+            } else {
+                showToast('Partage système bloqué par cet aperçu intégré (iframe)');
+            }
+        });
+
+        document.getElementById('btn-share-email').addEventListener('click', () => {
+            const p = window._pendingSharePayload || createSnowflakeSTLPayload();
+            triggerSTLDownload(p.blob, p.filename);
+            const subject = encodeURIComponent(`Modèle 3D : ${p.filename}`);
+            const body = encodeURIComponent(getSnowflakeSummaryText(p.filename) + '\n\n(Le fichier .STL a été téléchargé pour que vous puissiez le joindre à ce courriel.)');
+            window.open(`mailto:?subject=${subject}&body=${body}`, '_blank');
+            shareModal.classList.add('hidden');
+            showToast('Fichier téléchargé et client courriel ouvert');
+        });
+
+        document.getElementById('btn-share-copy-config').addEventListener('click', () => {
+            const p = window._pendingSharePayload || createSnowflakeSTLPayload();
+            const ta = document.createElement('textarea');
+            ta.value = getSnowflakeSummaryText(p.filename);
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+            showToast('Résumé copié dans le presse-papiers');
+        });
+
+        document.getElementById('btn-share-download-fallback').addEventListener('click', () => {
+            const p = window._pendingSharePayload || createSnowflakeSTLPayload();
+            triggerSTLDownload(p.blob, p.filename);
+            shareModal.classList.add('hidden');
+            showToast(`Exporté : ${p.filename}`);
+        });
+
+        // Modales Aide & Préférences
+        const prefsModal = document.getElementById('prefs-modal');
+        document.getElementById('btn-prefs').addEventListener('click', () => prefsModal.classList.remove('hidden'));
+        document.getElementById('btn-close-prefs').addEventListener('click', () => prefsModal.classList.add('hidden'));
+        document.getElementById('btn-save-prefs').addEventListener('click', () => prefsModal.classList.add('hidden'));
+
+        const helpModal = document.getElementById('help-modal');
+        document.getElementById('btn-help').addEventListener('click', () => helpModal.classList.remove('hidden'));
+        document.getElementById('btn-close-help').addEventListener('click', () => helpModal.classList.add('hidden'));
+        document.getElementById('btn-confirm-help').addEventListener('click', () => helpModal.classList.add('hidden'));
+        helpModal.addEventListener('click', (e) => { if (e.target === helpModal) helpModal.classList.add('hidden'); });
+
+        document.getElementById('pref-theme').addEventListener('change', (e) => { state.theme = e.target.value; applyTheme(); });
+        document.getElementById('pref-unit').addEventListener('change', (e) => { state.unit = e.target.value; refreshAllLabels(); generateModels(); });
+        document.getElementById('pref-plate').addEventListener('change', (e) => { state.plateSize = parseInt(e.target.value, 10); rebuildBuildPlateGrid(); });
+
+        window.addEventListener('resize', () => {
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        });
+
+        function animate() {
+            requestAnimationFrame(animate);
+            if (state.turntable && state.viewMode === 'hanging') {
+                ornamentGroup.rotation.y += 0.005;
+                hookVisualGroup.rotation.y = ornamentGroup.rotation.y;
+            }
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            applyTheme();
+            refreshAllLabels();
+            loadVectorFont(state.centerFont, () => generateModels());
+            generateModels();
+            animate();
+        };
+    </script>
+</body>
+</html>
